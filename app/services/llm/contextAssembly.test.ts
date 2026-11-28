@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { textMatchesTrigger } from "@/lib/story-card-utils";
 import { StorybookCategory, type StoryCard } from "@/types/context.type";
 import { LogEntryMode, LogEntryRole, type LogEntry } from "@/types/log.type";
 import {
@@ -154,8 +155,8 @@ function assembleByRecounting(
     const text = content.toLowerCase();
     const found: StoryCard[] = [];
     for (const card of storyCards) {
-      const matches = card.triggers.some(
-        (trigger) => trigger && text.includes(trigger.toLowerCase()),
+      const matches = card.triggers.some((trigger) =>
+        textMatchesTrigger(text, trigger),
       );
       if (card.isPinned || pinnedIds.has(card.id) || !matches) continue;
       if (found.some((other) => other.id === card.id)) continue;

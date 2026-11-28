@@ -4,6 +4,7 @@ import {
   MEMORY_CAP_SHARE,
   type IndexedMemoryChapter,
 } from "@/lib/story-memory";
+import { textMatchesTrigger } from "@/lib/story-card-utils";
 import { ensureLogEntriesLoaded } from "@/services/tale-log";
 import { StoryCard } from "@/types";
 import { LogEntry, LogEntryMode, LogEntryRole } from "@/types/log.type";
@@ -240,11 +241,7 @@ function collectCardsForText(
       continue;
     }
 
-    if (
-      card.triggers.some(
-        (trigger) => trigger && lcText.includes(trigger.toLowerCase()),
-      )
-    ) {
+    if (card.triggers.some((trigger) => textMatchesTrigger(lcText, trigger))) {
       seen.add(card.id);
       matched.push(card);
     }
