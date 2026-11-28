@@ -60,6 +60,7 @@ export function useLLM() {
     lastMessage: {
       text: string;
       mode: LogEntryMode;
+      roll?: number;
     },
     callbacks: {
       onStoryStream: (storyChunk: string) => void;

@@ -29,6 +29,7 @@ import {
 } from "@/types/log.type";
 import { Action, getLogErrorReason } from "@/lib/play-utils";
 import { showSaveError } from "@/lib/save-errors";
+import { stripTrailingRoll } from "@/services/llm/contextAssembly";
 import {
   cancelStoryMemory,
   isStoryMemoryBackfilling,
@@ -61,9 +62,14 @@ interface UsePlaySessionReturn {
 
 type ExecuteLlmSendOptions = {
   continueChain?: boolean;
+  roll?: number;
   persistence?: GenerationPersistence;
   sessionRevision?: number;
 };
+
+function rollD100(): number {
+  return Math.floor(Math.random() * 100) + 1;
+}
 
 type GenerationPersistence =
   | {
@@ -512,7 +518,7 @@ export function usePlaySession(
 
         try {
           const sendResult = await send(
-            { text: payloadText, mode },
+            { text: payloadText, mode, roll: options.roll },
             {
               onStoryStream: (storyChunk) => {
                 if (!isCurrentSession()) return;
@@ -658,6 +664,10 @@ export function usePlaySession(
 
   const handleContinue = useCallback(() => {
     if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
+    if (!isModelRoleConfigured(narratorConfig)) {
+      toast.error("No narrator model selected. Choose one in Settings.");
+      return;
+    }
     const lastEntry = useTaleStore.getState().log.at(-1);
     if (lastEntry?.role !== LogEntryRole.GM) return;
     const nextText = lastEntry.text + " ";
@@ -677,7 +687,15 @@ export function usePlaySession(
         showSaveError();
       },
     );
-  }, [loading, saving, executeLlmSend, editEntry, taleId, updateLogEntry]);
+  }, [
+    loading,
+    saving,
+    narratorConfig,
+    executeLlmSend,
+    editEntry,
+    taleId,
+    updateLogEntry,
+  ]);
 
   const handleSubmit = useCallback(async () => {
     if (!input.trim()) return;
@@ -687,11 +705,20 @@ export function usePlaySession(
       return;
     }
 
-    const finalMessage = action.isRolling
-      ? input + ` [Roll: ${Math.floor(Math.random() * 100) + 1}/100]`
-      : input;
+    const wasRolling = action.isRolling;
+    const roll = wasRolling ? rollD100() : undefined;
     const logMode: LogEntryMode = action.type;
     const sessionRevision = sessionRevisionRef.current;
+    const clearRoll = () => {
+      if (!wasRolling) return;
+      setAction((current) =>
+        current.isRolling ? { ...current, isRolling: false } : current,
+      );
+    };
+    const restoreRoll = () => {
+      if (!wasRolling) return;
+      setAction((current) => ({ ...current, isRolling: true }));
+    };
 
     if (logMode === LogEntryMode.STORY) {
       // For "Story" Input, faux GM entry followed by continue prompt.
@@ -700,24 +727,28 @@ export function usePlaySession(
       const storyEntry: LogEntry = {
         id: nanoid(),
         role: LogEntryRole.GM,
-        text: "\n\n" + finalMessage + " ",
+        text: "\n\n" + input + " ",
         mode: LogEntryMode.STORY,
         chainId: lastChainId,
         isStoryInput: true,
+        ...(roll !== undefined ? { roll } : {}),
       };
       addLog(storyEntry);
       setInput("");
+      clearRoll();
       try {
         await saveTurn(taleId, [storyEntry]);
       } catch (error) {
         console.error("Failed to save pending story entry:", error);
         removeTrailingEntries([storyEntry]);
         setInput(input);
+        restoreRoll();
         showSaveError();
         return;
       }
       void executeLlmSend("", LogEntryMode.CONTINUE, {
         continueChain: true,
+        roll,
         persistence: {
           type: "new-turn",
           pendingEntries: [storyEntry],
@@ -727,6 +758,10 @@ export function usePlaySession(
         sessionRevision,
       });
     } else {
+      const baseInput =
+        roll !== undefined ? stripTrailingRoll(input) || input : input;
+      const finalMessage =
+        roll !== undefined ? `${baseInput} [Roll: ${roll}/100]` : input;
       const previousLogCount = useTaleStore.getState().totalLogCount;
       const playerEntry: LogEntry = {
         id: nanoid(),
@@ -736,12 +771,14 @@ export function usePlaySession(
       };
       addLog(playerEntry);
       setInput("");
+      clearRoll();
       try {
         await saveTurn(taleId, [playerEntry]);
       } catch (error) {
         console.error("Failed to save pending player entry:", error);
         removeTrailingEntries([playerEntry]);
         setInput(input);
+        restoreRoll();
         showSaveError();
         return;
       }
@@ -781,6 +818,7 @@ export function usePlaySession(
     if (isStoryInput(lastEntry)) {
       void executeLlmSend("", LogEntryMode.CONTINUE, {
         continueChain: true,
+        roll: lastEntry.roll,
         persistence: { type: "continuation" },
       });
       return;
@@ -794,6 +832,7 @@ export function usePlaySession(
       removeLastLogEntry();
       void executeLlmSend("", LogEntryMode.CONTINUE, {
         continueChain: true,
+        roll: prevEntry.roll,
         persistence: { type: "retry-entry", previousEntry: lastEntry },
       });
       return;

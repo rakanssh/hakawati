@@ -36,7 +36,7 @@ vi.mock("tiktoken", async (importOriginal) => {
 
 type Callback = [string, number?];
 
-// The old algorithm, kept as a reference: selection must not change.
+// Reference oracle that recounts the whole prompt on every candidate step.
 function assembleByRecounting(
   params: AssembleContextMessagesParams,
   onCandidateTotal: (tokens: number) => void = () => {},
@@ -44,26 +44,74 @@ function assembleByRecounting(
   const { log, storyCards, requiredMeta, userMessage, promptBudget } = params;
   const lateMeta = params.lateMeta ?? [];
   const callbacks: Callback[] = [];
-  const storyBook = (cards: StoryCard[]): ChatMessage[] =>
+  const storyBookText = (
+    cards: StoryCard[],
+    heading = "**StoryBook:**",
+  ): string =>
     cards.length
-      ? [
-          {
-            role: "system",
-            content: cards.reduce(
-              (text, card, i) =>
-                `${text}\n${i + 1}. ${card.title}\n${card.content}\n`,
-              "**StoryBook:**\n",
-            ),
-          },
-        ]
+      ? `${heading}\n\n${cards
+          .map((card, i) => `${i + 1}. ${card.title}\n${card.content}`)
+          .join("\n\n")}`
+      : "";
+  const storyBook = (
+    cards: StoryCard[],
+    heading = "**StoryBook:**",
+  ): ChatMessage[] =>
+    cards.length
+      ? [{ role: "system", content: storyBookText(cards, heading) }]
       : [];
+  const mergeLeading = (pinnedCards: StoryCard[]): ChatMessage[] => {
+    const pinnedText = storyBookText(pinnedCards, "**StoryBook:**");
+    const extra = pinnedText ? [pinnedText] : [];
+    if (requiredMeta.every((message) => message.role === "system")) {
+      const parts = [
+        ...requiredMeta.map((message) => message.content),
+        ...extra,
+      ].filter((part) => part.trim().length > 0);
+      return parts.length
+        ? [{ role: "system", content: parts.join("\n\n") }]
+        : [];
+    }
+    return [
+      ...requiredMeta,
+      ...extra.map((content) => ({ role: "system" as const, content })),
+    ];
+  };
+  const mergeLate = (triggeredCards: StoryCard[]): ChatMessage[] => {
+    const triggeredText = storyBookText(
+      triggeredCards,
+      "**Relevant StoryBook:**",
+    );
+    if (lateMeta.every((message) => message.role === "system")) {
+      const parts = [
+        triggeredText,
+        ...lateMeta.map((message) => message.content),
+      ].filter((part) => part.trim().length > 0);
+      return parts.length
+        ? [{ role: "system", content: parts.join("\n\n") }]
+        : [];
+    }
+    return [
+      ...(triggeredText
+        ? [{ role: "system" as const, content: triggeredText }]
+        : []),
+      ...lateMeta,
+    ];
+  };
 
   const required = [...requiredMeta, ...lateMeta, userMessage];
   const requiredTokens = countMessageTokens(required);
   if (requiredTokens > promptBudget)
     callbacks.push(["required", requiredTokens]);
-  const pinned = storyCards.filter((card) => card.isPinned);
-  const withPinned = countMessageTokens([...required, ...storyBook(pinned)]);
+  const pinned: StoryCard[] = [];
+  const pinnedIds = new Set<string>();
+  for (const card of storyCards) {
+    if (!card.isPinned || pinnedIds.has(card.id)) continue;
+    pinnedIds.add(card.id);
+    pinned.push(card);
+  }
+  const pinnedMsg = storyBook(pinned);
+  const withPinned = countMessageTokens([...required, ...pinnedMsg]);
   if (withPinned > promptBudget) callbacks.push(["pinned", withPinned]);
 
   const merged: Array<ChatMessage & { chainKey?: string }> = [];
@@ -71,17 +119,37 @@ function assembleByRecounting(
     ? log.filter(params.includeLogEntry)
     : log;
   for (const entry of effectiveLog) {
-    const content = injectMode(entry.text, entry.mode);
     const last = merged.at(-1);
     const chainKey = entry.chainId ?? entry.id;
-    if (entry.role !== LogEntryRole.GM) merged.push({ role: "user", content });
+    if (entry.role !== LogEntryRole.GM)
+      merged.push({
+        role: "user",
+        content: injectMode(entry.text, entry.mode),
+      });
     else if (last?.role === "assistant" && last.chainKey === chainKey)
-      last.content += content;
-    else merged.push({ role: "assistant", content, chainKey });
+      last.content += entry.text;
+    else merged.push({ role: "assistant", content: entry.text, chainKey });
   }
 
-  const includedIds = new Set(pinned.map((card) => card.id));
-  const included = () => storyCards.filter((card) => includedIds.has(card.id));
+  const triggeredIds = new Set<string>();
+  const triggered = (extraIds: readonly string[] = []) => {
+    const ids = new Set([...triggeredIds, ...extraIds]);
+    const seen = new Set<string>();
+    const list: StoryCard[] = [];
+    for (const card of storyCards) {
+      if (
+        card.isPinned ||
+        pinnedIds.has(card.id) ||
+        !ids.has(card.id) ||
+        seen.has(card.id)
+      ) {
+        continue;
+      }
+      seen.add(card.id);
+      list.push(card);
+    }
+    return list;
+  };
   const matching = (content: string) => {
     const text = content.toLowerCase();
     const found: StoryCard[] = [];
@@ -89,23 +157,25 @@ function assembleByRecounting(
       const matches = card.triggers.some(
         (trigger) => trigger && text.includes(trigger.toLowerCase()),
       );
-      if (card.isPinned || !matches) continue;
+      if (card.isPinned || pinnedIds.has(card.id) || !matches) continue;
       if (found.some((other) => other.id === card.id)) continue;
-      if (!includedIds.has(card.id)) found.push(card);
+      if (!triggeredIds.has(card.id)) found.push(card);
     }
     return found;
   };
   const current = params.currentText ? matching(params.currentText) : [];
   if (current.length) {
+    const candidateTriggered = triggered(current.map((card) => card.id));
     const total = countMessageTokens([
       ...requiredMeta,
-      ...storyBook([...included(), ...current]),
+      ...pinnedMsg,
+      ...storyBook(candidateTriggered, "**Relevant StoryBook:**"),
       ...lateMeta,
       userMessage,
     ]);
     onCandidateTotal(total);
     if (total <= promptBudget)
-      current.forEach((card) => includedIds.add(card.id));
+      current.forEach((card) => triggeredIds.add(card.id));
   }
   const selected: ChatMessage[] = [];
   let hitTokenLimit = false;
@@ -117,11 +187,13 @@ function assembleByRecounting(
       continue;
     const newCards = matching(message.content);
     const chatMessage = { role: message.role, content: message.content };
+    const candidateTriggered = triggered(newCards.map((card) => card.id));
     const total = countMessageTokens([
       ...requiredMeta,
-      ...storyBook([...included(), ...newCards]),
+      ...pinnedMsg,
       ...selected,
       chatMessage,
+      ...storyBook(candidateTriggered, "**Relevant StoryBook:**"),
       ...lateMeta,
       userMessage,
     ]);
@@ -131,18 +203,26 @@ function assembleByRecounting(
       break;
     }
     selected.unshift(chatMessage);
-    newCards.forEach((card) => includedIds.add(card.id));
+    newCards.forEach((card) => triggeredIds.add(card.id));
   }
   if (hitTokenLimit && selected.length === 0) callbacks.push(["no-history"]);
 
+  const finalTriggered = triggered();
   const messages = [
-    ...requiredMeta,
-    ...storyBook(included()),
+    ...mergeLeading(pinned),
     ...selected,
-    ...lateMeta,
+    ...mergeLate(finalTriggered),
     userMessage,
   ];
-  return { messages, usedTokens: countMessageTokens(messages), callbacks };
+  const usedTokens = countMessageTokens([
+    ...requiredMeta,
+    ...pinnedMsg,
+    ...selected,
+    ...storyBook(finalTriggered, "**Relevant StoryBook:**"),
+    ...lateMeta,
+    userMessage,
+  ]);
+  return { messages, usedTokens, callbacks };
 }
 
 function assemble(params: AssembleContextMessagesParams) {
@@ -326,7 +406,7 @@ describe("assembleContextMessages", () => {
     };
     const storyBook = (result: { messages: ChatMessage[] }) =>
       result.messages.find((message) =>
-        message.content.startsWith("**StoryBook:**"),
+        message.content.startsWith("**Relevant StoryBook:**"),
       )?.content;
 
     expect(storyBook(assemble(params))).toContain("About Mira.");
@@ -460,10 +540,14 @@ describe("assembleContextMessages", () => {
       promptBudget,
       memory: { chapters: memoryChapters, share: 0.3, oldestLoadedIndex },
     });
-    const memoryBlock = (result: { messages: ChatMessage[] }) =>
-      result.messages.find((message) =>
-        message.content.startsWith("**Story so far:**"),
+    const memoryBlock = (result: { messages: ChatMessage[] }) => {
+      const content = result.messages.find((message) =>
+        message.content.includes("**Story so far:**"),
       )?.content;
+      return content
+        ? content.slice(content.indexOf("**Story so far:**"))
+        : undefined;
+    };
 
     it("sends the whole history unchanged when no memory chapters exist", () => {
       const params = request(story(), 1_000_000, []);
@@ -631,7 +715,7 @@ describe("assembleContextMessages", () => {
         ],
       };
       const storyBook = assemble(params).messages.find((message) =>
-        message.content.startsWith("**StoryBook:**"),
+        message.content.startsWith("**Relevant StoryBook:**"),
       )?.content;
 
       expect(storyBook).toContain("Bookshop owner.");
@@ -705,6 +789,135 @@ describe("assembleContextMessages", () => {
           historyBudget: tail.memory!.historyBudget,
         }),
       ).toBe(tail.memory!.activeChapterCount);
+    });
+  });
+
+  describe("prompt cache stability", () => {
+    const card = (
+      id: string,
+      trigger: string,
+      isPinned = false,
+    ): StoryCard => ({
+      id,
+      title: id,
+      content: `Lore for ${id}.`,
+      triggers: [trigger],
+      category: StorybookCategory.CHARACTER,
+      isPinned,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+
+    it("keeps leading system and history identical when triggered cards change", () => {
+      const baseParams: Omit<
+        AssembleContextMessagesParams,
+        "currentText" | "userMessage"
+      > = {
+        log: [
+          player("p1", "I enter the courtyard."),
+          gm("g1", "Rain drips from the eaves."),
+        ],
+        storyCards: [
+          card("PinnedHero", "never", true),
+          card("Mira", "mira"),
+          card("Gate", "gate"),
+        ],
+        requiredMeta: [
+          { role: "system", content: "You are a narrator." },
+          { role: "system", content: "**Plot:**\nFind the brass key." },
+        ],
+        lateMeta: [
+          { role: "system", content: "**Author's Note:**\nKeep it grounded." },
+        ],
+        promptBudget: 100_000,
+      };
+
+      const turnA = assemble({
+        ...baseParams,
+        currentText: "I call for Mira.",
+        userMessage: { role: "user", content: "Action: I call for Mira." },
+      });
+      const turnB = assemble({
+        ...baseParams,
+        currentText: "I inspect the gate.",
+        userMessage: { role: "user", content: "Action: I inspect the gate." },
+      });
+
+      // Single leading system message (instructions + plot + pinned cards),
+      // history, single late system message (triggered cards + author's note), user.
+      expect(turnA.messages).toHaveLength(5);
+      expect(turnA.messages[0].role).toBe("system");
+      expect(turnA.messages[0].content).toContain("**StoryBook:**");
+      expect(turnA.messages[0].content).toContain("PinnedHero");
+      expect(turnA.messages[0].content).not.toContain("Mira");
+      expect(turnA.messages[0].content).not.toContain("Gate");
+
+      // Leading system and all history messages stay byte-for-byte identical.
+      expect(turnA.messages.slice(0, 3)).toEqual(turnB.messages.slice(0, 3));
+
+      // Triggered cards land in the late system message before Author's Note.
+      const lateA = turnA.messages[3];
+      const lateB = turnB.messages[3];
+      expect(lateA.role).toBe("system");
+      expect(lateA.content).toContain("**Relevant StoryBook:**");
+      expect(lateA.content).toContain("Lore for Mira.");
+      expect(lateA.content).not.toContain("Lore for Gate.");
+      expect(lateA.content.indexOf("Lore for Mira.")).toBeLessThan(
+        lateA.content.indexOf("**Author's Note:**"),
+      );
+      expect(lateB.content).toContain("Lore for Gate.");
+      expect(lateB.content).not.toContain("Lore for Mira.");
+    });
+  });
+
+  describe("injectMode", () => {
+    it("formats modes cleanly and strips redundant outer quotes in SAY mode", () => {
+      expect(injectMode("open the door", LogEntryMode.DO)).toBe(
+        "Action: open the door",
+      );
+      expect(injectMode("Hello there", LogEntryMode.SAY)).toBe(
+        'Dialogue: "Hello there"',
+      );
+      expect(injectMode('"Hello there"', LogEntryMode.SAY)).toBe(
+        'Dialogue: "Hello there"',
+      );
+      expect(injectMode("“Hello there”", LogEntryMode.SAY)).toBe(
+        'Dialogue: "Hello there"',
+      );
+      expect(injectMode("«مرحباً»", LogEntryMode.SAY)).toBe(
+        'Dialogue: "مرحباً"',
+      );
+      expect(injectMode("“Wait,” I say, “stop!”", LogEntryMode.SAY)).toBe(
+        'Dialogue: "“Wait,” I say, “stop!”"',
+      );
+      expect(injectMode("Make it rain", LogEntryMode.DIRECT)).toBe(
+        "[Director's Note: Make it rain]",
+      );
+      expect(injectMode("The wind howls.", LogEntryMode.STORY)).toBe(
+        "The wind howls.",
+      );
+      expect(injectMode("", LogEntryMode.CONTINUE)).toBe("Continue the story.");
+    });
+
+    it("places rolls outside Dialogue quotes, Director's Note brackets, and on Continue", () => {
+      expect(injectMode("Hello [Roll: 42/100]", LogEntryMode.SAY)).toBe(
+        'Dialogue: "Hello" [Roll: 42/100]',
+      );
+      expect(injectMode('"Hello" [Roll: 42/100]', LogEntryMode.SAY)).toBe(
+        'Dialogue: "Hello" [Roll: 42/100]',
+      );
+      expect(
+        injectMode("Make it rain [Roll: 19/100]", LogEntryMode.DIRECT),
+      ).toBe("[Director's Note: Make it rain] [Roll: 19/100]");
+      expect(injectMode("Jump [Roll: 91/100]", LogEntryMode.DO)).toBe(
+        "Action: Jump [Roll: 91/100]",
+      );
+      expect(injectMode("Jump [Roll: 10/100]", LogEntryMode.DO, 88)).toBe(
+        "Action: Jump [Roll: 88/100]",
+      );
+      expect(injectMode("", LogEntryMode.CONTINUE, 77)).toBe(
+        "Continue the story. [Roll: 77/100]",
+      );
     });
   });
 });

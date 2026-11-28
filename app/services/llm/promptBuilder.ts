@@ -5,6 +5,7 @@ import {
   getActiveGmPrompt,
   getActiveStorytellerPrompt,
   getActiveContinueAuthorNote,
+  INPUT_FORMAT_GUIDE,
 } from "@/prompts";
 import { getPromptComponentContent } from "@/lib/prompt-components";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -32,6 +33,7 @@ interface BuildMessageParams {
   lastMessage: {
     text: string;
     mode: LogEntryMode;
+    roll?: number;
   };
   components?: PromptComponent[];
   storyCards: StoryCard[];
@@ -92,7 +94,11 @@ export async function buildMessage(
 ${statsBlock}
 ${inventoryBlock}
 `;
-  const userMessageContent = injectMode(lastMessage.text, lastMessage.mode);
+  const userMessageContent = injectMode(
+    lastMessage.text,
+    lastMessage.mode,
+    lastMessage.roll,
+  );
   const userMessage =
     gameMode === GameMode.GM
       ? `${gameState}\n\n${userMessageContent}`
@@ -115,7 +121,9 @@ ${inventoryBlock}
   );
   const aiInstructionsMsg: ChatMessage = {
     role: "system",
-    content: aiInstructions,
+    content: INPUT_FORMAT_GUIDE
+      ? `${aiInstructions}\n\n${INPUT_FORMAT_GUIDE}`
+      : aiInstructions,
   };
   const gmPromptMsg: ChatMessage | null =
     gameMode === GameMode.GM ? { role: "system", content: systemPrompt } : null;

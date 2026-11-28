@@ -49,6 +49,8 @@ export type LogEntry = {
   chainId?: string;
   /** A passage the player wrote with Story, saved as GM narration. */
   isStoryInput?: boolean;
+  /** Optional 1–100 dice roll attached to a Story entry (kept out of prose). */
+  roll?: number;
   /** Why the reply failed, or `true` without a reason. Older saves may hold `{}`. */
   error?: unknown;
   /** Prose summary of the story stretch ending at this passage (inclusive). */

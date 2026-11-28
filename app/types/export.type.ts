@@ -284,6 +284,8 @@ export const TaleLogEntryV1Schema = z
       })
       .optional(),
     chainId: z.string().optional(),
+    isStoryInput: z.boolean().optional(),
+    roll: z.number().int().min(1).max(100).optional(),
     error: z.unknown().optional(),
   })
   .passthrough();
