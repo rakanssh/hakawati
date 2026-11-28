@@ -16,6 +16,11 @@ and the app shows it in What's New and Updates.
 - Automatic Story Compaction: Instead of being dropped, older parts of the tale will now be automatically compacted into a summary, so that the narrator retains old events and facts. You can examine or alter summaries in the Story tab. (Can be disabled in settings)
 - Context usage meter on the play screen showing how the last prompt used the context window, with an expandable breakdown and raw prompt viewer.
 
+### Changed
+
+- Dice rolls now turn off automatically after sending a turn, no longer consume a roll on Continue, and show as a badge in Story mode instead of inside the story text.
+- Improved narrator, Game Master, continuation, and card/scenario generator prompts, and moved triggered Story Cards after history for better prompt caching and context focus.
+
 ### Fixed
 
 - Typing and streaming on the play screen no longer lag on long tales.

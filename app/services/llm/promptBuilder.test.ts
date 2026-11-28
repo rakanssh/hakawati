@@ -55,6 +55,7 @@ vi.mock("sonner", () => ({
 vi.mock("@/prompts/system", () => ({
   GM_SYSTEM_PROMPT: "You are a game master.",
   STORY_TELLER_SYSTEM_PROMPT: "You are a storyteller.",
+  INPUT_FORMAT_GUIDE: "Input formats.",
   CONTINUE_SYSTEM_PROMPT: "Continue the story.",
   CONTINUE_AUTHOR_NOTE: "Continue from where you left off.",
 }));
@@ -144,10 +145,37 @@ describe("promptBuilder", () => {
         gameMode: GameMode.STORY_TELLER,
       });
 
-      expect(result.messages).toHaveLength(4); // system + plot + authorNote + user
-      expect(result.messages[1].content).toBe("**Plot:**\nA dark forest");
-      expect(result.messages[2].content).toBe(
+      expect(result.messages).toHaveLength(3); // leading system + late system + user
+      expect(result.messages[0].role).toBe("system");
+      expect(result.messages[0].content).toBe(
+        "You are a storyteller.\n\nInput formats.\n\n**Plot:**\nA dark forest",
+      );
+      expect(result.messages[1].role).toBe("system");
+      expect(result.messages[1].content).toBe(
         "**Author's Note:**\nKeep it mysterious",
+      );
+      expect(result.messages[2].role).toBe("user");
+    });
+
+    it("should append input format guide even with custom AI instructions", async () => {
+      const result = await buildMessage({
+        log: [],
+        stats: [],
+        inventory: [],
+        lastMessage: { text: "Hello", mode: LogEntryMode.DO },
+        components: [
+          createPromptComponent(
+            PromptComponentType.AI_INSTRUCTIONS,
+            "Write in terse noir prose.",
+          ),
+        ],
+        storyCards: [],
+        model: createMockModel(),
+        gameMode: GameMode.STORY_TELLER,
+      });
+
+      expect(result.messages[0].content).toBe(
+        "Write in terse noir prose.\n\nInput formats.",
       );
     });
   });
@@ -164,8 +192,9 @@ describe("promptBuilder", () => {
         gameMode: GameMode.GM,
       });
 
-      expect(result.messages[0].content).toBe("You are a storyteller.");
-      expect(result.messages[1].content).toBe("You are a game master.");
+      expect(result.messages[0].content).toBe(
+        "You are a storyteller.\n\nInput formats.\n\nYou are a game master.",
+      );
       expect(result.messages[result.messages.length - 1].content).toContain(
         "**Game State:**",
       );
@@ -188,7 +217,9 @@ describe("promptBuilder", () => {
         gameMode: GameMode.STORY_TELLER,
       });
 
-      expect(result.messages[0].content).toBe("You are a storyteller.");
+      expect(result.messages[0].content).toBe(
+        "You are a storyteller.\n\nInput formats.",
+      );
       // Response mode is now automatically determined based on game mode
       expect(result.responseMode).toBe(ResponseMode.FREE_FORM);
     });
@@ -222,7 +253,58 @@ describe("promptBuilder", () => {
       });
 
       const userMsg = result.messages[result.messages.length - 1];
-      expect(userMsg.content).toBe('You say: "Hello there"');
+      expect(userMsg.content).toBe('Dialogue: "Hello there"');
+    });
+
+    it("should place roll outside SAY quotes, DIRECT brackets, and on CONTINUE", async () => {
+      const sayResult = await buildMessage({
+        log: [],
+        stats: [],
+        inventory: [],
+        lastMessage: {
+          text: '"Hello there" [Roll: 64/100]',
+          mode: LogEntryMode.SAY,
+        },
+        storyCards: [],
+        model: createMockModel(),
+        gameMode: GameMode.STORY_TELLER,
+      });
+      expect(sayResult.messages.at(-1)?.content).toBe(
+        'Dialogue: "Hello there" [Roll: 64/100]',
+      );
+
+      const directResult = await buildMessage({
+        log: [],
+        stats: [],
+        inventory: [],
+        lastMessage: {
+          text: "Make it scary [Roll: 21/100]",
+          mode: LogEntryMode.DIRECT,
+        },
+        storyCards: [],
+        model: createMockModel(),
+        gameMode: GameMode.STORY_TELLER,
+      });
+      expect(directResult.messages.at(-1)?.content).toBe(
+        "[Director's Note: Make it scary] [Roll: 21/100]",
+      );
+
+      const continueResult = await buildMessage({
+        log: [],
+        stats: [],
+        inventory: [],
+        lastMessage: {
+          text: "",
+          mode: LogEntryMode.CONTINUE,
+          roll: 83,
+        },
+        storyCards: [],
+        model: createMockModel(),
+        gameMode: GameMode.STORY_TELLER,
+      });
+      expect(continueResult.messages.at(-1)?.content).toBe(
+        "Continue the story. [Roll: 83/100]",
+      );
     });
 
     it("should format DIRECT mode correctly", async () => {
@@ -337,7 +419,7 @@ describe("promptBuilder", () => {
       });
 
       const storybookMsg = result.messages.find((msg) =>
-        msg.content.includes("**StoryBook:**"),
+        msg.content.includes("**Relevant StoryBook:**"),
       );
       expect(storybookMsg).toBeDefined();
       expect(storybookMsg?.content).toContain("Dragon");
@@ -379,8 +461,9 @@ describe("promptBuilder", () => {
         result.messages.filter((msg) => msg.content.includes("dragon")),
       ).toHaveLength(1);
       expect(
-        result.messages.find((msg) => msg.content.includes("**StoryBook:**"))
-          ?.content,
+        result.messages.find((msg) =>
+          msg.content.includes("**Relevant StoryBook:**"),
+        )?.content,
       ).toContain("A fearsome beast");
     });
 
@@ -418,7 +501,7 @@ describe("promptBuilder", () => {
       });
 
       const storybookMsg = result.messages.find((msg) =>
-        msg.content.includes("**StoryBook:**"),
+        msg.content.includes("StoryBook:"),
       );
       expect(storybookMsg).toBeUndefined();
     });
@@ -464,12 +547,17 @@ describe("promptBuilder", () => {
         gameMode: GameMode.STORY_TELLER,
       });
 
-      const storybookMsg = result.messages.find((msg) =>
-        msg.content.includes("**StoryBook:**"),
-      );
-      expect(storybookMsg).toBeDefined();
-      expect(storybookMsg?.content).toContain("Hero");
-      expect(storybookMsg?.content).toContain("Dragon");
+      // Pinned cards live in the leading system message; triggered cards live in the late system message.
+      expect(result.messages[0].role).toBe("system");
+      expect(result.messages[0].content).toContain("**StoryBook:**");
+      expect(result.messages[0].content).toContain("Hero");
+      expect(result.messages[0].content).not.toContain("Dragon");
+
+      const lateSystemMsg = result.messages.at(-2);
+      expect(lateSystemMsg?.role).toBe("system");
+      expect(lateSystemMsg?.content).toContain("**Relevant StoryBook:**");
+      expect(lateSystemMsg?.content).toContain("Dragon");
+      expect(lateSystemMsg?.content).not.toContain("Hero");
     });
 
     it("should include multiple cards that share the same trigger", async () => {
@@ -512,7 +600,7 @@ describe("promptBuilder", () => {
       });
 
       const storybookMsg = result.messages.find((msg) =>
-        msg.content.includes("**StoryBook:**"),
+        msg.content.includes("**Relevant StoryBook:**"),
       );
       expect(storybookMsg).toBeDefined();
       expect(storybookMsg?.content).toContain("Dragon");
@@ -884,7 +972,7 @@ describe("promptBuilder", () => {
       });
 
       const storybookMsg = result.messages.find((msg) =>
-        msg.content.includes("**StoryBook:**"),
+        msg.content.includes("StoryBook:"),
       );
       expect(storybookMsg).toBeUndefined();
     });
@@ -934,7 +1022,7 @@ describe("promptBuilder", () => {
       });
 
       const storybookMsg = result.messages.find((msg) =>
-        msg.content.includes("**StoryBook:**"),
+        msg.content.includes("**Relevant StoryBook:**"),
       );
       expect(storybookMsg).toBeDefined();
     });
@@ -969,7 +1057,7 @@ describe("promptBuilder", () => {
       });
 
       const storybookMsg = result.messages.find((msg) =>
-        msg.content.includes("**StoryBook:**"),
+        msg.content.includes("**Relevant StoryBook:**"),
       );
       expect(storybookMsg).toBeDefined();
       // Count occurrences of the card title
@@ -1002,6 +1090,14 @@ describe("promptBuilder", () => {
         isPinned: true,
       });
 
+      const triggeredCard = createMockStoryCard({
+        id: "triggered-1",
+        title: "Greeting Card",
+        content: "Triggered by hello",
+        triggers: ["hello"],
+        isPinned: false,
+      });
+
       const result = await buildMessage({
         log: [],
         stats: [],
@@ -1011,19 +1107,35 @@ describe("promptBuilder", () => {
           createPromptComponent(PromptComponentType.PLOT, "Test plot"),
           createPromptComponent(PromptComponentType.AUTHOR_NOTE, "Test note"),
         ],
-        storyCards: [pinnedCard],
+        storyCards: [pinnedCard, triggeredCard],
         model: createMockModel(),
         gameMode: GameMode.STORY_TELLER,
       });
 
-      // Verify order
-      expect(result.messages[0].role).toBe("system"); // System prompt
-      expect(result.messages[1].content).toBe("**Plot:**\nTest plot");
-      expect(result.messages[2].content).toContain("**StoryBook:**");
-      expect(result.messages.at(-2)?.content).toBe(
+      // Verify order: leading system (instructions + plot + pinned), history, late system (triggered + author note), user
+      expect(result.messages).toHaveLength(5);
+      expect(result.messages[0].role).toBe("system");
+      expect(result.messages[0].content).toContain("You are a storyteller.");
+      expect(result.messages[0].content).toContain("**Plot:**\nTest plot");
+      expect(result.messages[0].content).toContain("Test Card");
+      expect(result.messages[0].content).not.toContain("Greeting Card");
+      expect(result.messages[1]).toEqual({
+        role: "user",
+        content: "Action: Hello",
+      });
+      expect(result.messages[2]).toEqual({
+        role: "assistant",
+        content: "Hi there",
+      });
+      expect(result.messages[3].role).toBe("system");
+      expect(result.messages[3].content).toContain("Greeting Card");
+      expect(result.messages[3].content).toContain(
         "**Author's Note:**\nTest note",
       );
-      expect(result.messages[result.messages.length - 1].role).toBe("user");
+      expect(result.messages[4]).toEqual({
+        role: "user",
+        content: 'Dialogue: "How are you?"',
+      });
     });
   });
 });

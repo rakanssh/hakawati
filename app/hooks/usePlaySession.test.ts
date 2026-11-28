@@ -718,4 +718,214 @@ describe("usePlaySession", () => {
       ]);
     });
   });
+
+  describe("one-shot dice roll", () => {
+    it("resets Roll after submitting and replaces an existing trailing roll", async () => {
+      const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.72); // roll = 73
+      persistenceMocks.saveTurn.mockResolvedValueOnce(undefined);
+      persistenceMocks.completePendingTurn.mockResolvedValueOnce(undefined);
+      llmMocks.send.mockImplementationOnce(async (_message, callbacks) => {
+        callbacks.onStoryStream("The lock clicks open.");
+        return { status: "completed" };
+      });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => {
+          harness.controls.setAction({
+            type: LogEntryMode.DO,
+            isRolling: true,
+          });
+          harness.controls.setInput("Pick the lock [Roll: 12/100]");
+        });
+        await act(async () => {
+          await harness.controls.handleSubmit();
+        });
+        await flushAsyncWork();
+
+        expect(harness.controls.action.isRolling).toBe(false);
+        expect(llmMocks.send).toHaveBeenCalledWith(
+          {
+            text: "Pick the lock [Roll: 73/100]",
+            mode: LogEntryMode.DO,
+            roll: undefined,
+          },
+          expect.any(Object),
+        );
+      } finally {
+        randomSpy.mockRestore();
+        harness.cleanup();
+      }
+    });
+
+    it("restores Roll when saving a submitted turn fails", async () => {
+      persistenceMocks.saveTurn.mockRejectedValueOnce(new Error("Disk full"));
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => {
+          harness.controls.setAction({
+            type: LogEntryMode.DO,
+            isRolling: true,
+          });
+          harness.controls.setInput("Kick the door");
+        });
+        await act(async () => {
+          await harness.controls.handleSubmit();
+        });
+
+        expect(harness.controls.action.isRolling).toBe(true);
+        expect(harness.controls.input).toBe("Kick the door");
+        expect(llmMocks.send).not.toHaveBeenCalled();
+      } finally {
+        consoleError.mockRestore();
+        harness.cleanup();
+      }
+    });
+
+    it("stores Roll on Story entries, keeps prose clean, and reuses it on Retry", async () => {
+      const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.41); // roll = 42
+      const opening: LogEntry = {
+        id: "gm-1",
+        role: LogEntryRole.GM,
+        text: "The hall waits.",
+        chainId: "gm-1",
+      };
+      useTaleStore.setState({ log: [opening], totalLogCount: 1 });
+      persistenceMocks.saveTurn.mockResolvedValue(undefined);
+      persistenceMocks.completePendingTurn.mockResolvedValue(undefined);
+      persistenceMocks.retryEntry.mockResolvedValue(undefined);
+      persistenceMocks.undoToEntryCount.mockResolvedValue(undefined);
+      llmMocks.send
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("The lock jams.");
+          return { status: "completed" };
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("The bolt gives way.");
+          return { status: "completed" };
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("Rust flakes onto your sleeve.");
+          return { status: "completed" };
+        });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => {
+          harness.controls.setAction({
+            type: LogEntryMode.STORY,
+            isRolling: true,
+          });
+          harness.controls.setInput("You force the iron latch.");
+        });
+        await act(async () => {
+          await harness.controls.handleSubmit();
+        });
+        await flushAsyncWork();
+
+        expect(harness.controls.action.isRolling).toBe(false);
+        expect(useTaleStore.getState().log[1]).toMatchObject({
+          text: "\n\nYou force the iron latch. ",
+          isStoryInput: true,
+          roll: 42,
+        });
+        expect(llmMocks.send).toHaveBeenNthCalledWith(
+          1,
+          {
+            text: "\n\nYou force the iron latch. ",
+            mode: LogEntryMode.CONTINUE,
+            roll: 42,
+          },
+          expect.any(Object),
+        );
+
+        // Retrying the GM reply immediately after Story+Roll preserves the roll.
+        act(() => {
+          harness.controls.handleRetry();
+        });
+        await flushAsyncWork();
+        expect(llmMocks.send).toHaveBeenNthCalledWith(
+          2,
+          {
+            text: "\n\nYou force the iron latch. ",
+            mode: LogEntryMode.CONTINUE,
+            roll: 42,
+          },
+          expect.any(Object),
+        );
+
+        // Undoing the GM reply and retrying the Story entry itself preserves the roll too.
+        act(() => {
+          harness.controls.handleUndo();
+        });
+        act(() => {
+          harness.controls.handleRetry();
+        });
+        await flushAsyncWork();
+        expect(llmMocks.send).toHaveBeenNthCalledWith(
+          3,
+          {
+            text: "\n\nYou force the iron latch. ",
+            mode: LogEntryMode.CONTINUE,
+            roll: 42,
+          },
+          expect.any(Object),
+        );
+      } finally {
+        randomSpy.mockRestore();
+        harness.cleanup();
+      }
+    });
+
+    it("leaves an armed Roll untouched when pressing Continue", async () => {
+      useTaleStore.setState({
+        ...useTaleStore.getInitialState(),
+        id: "tale-1",
+        log: [
+          {
+            id: "gm-1",
+            role: LogEntryRole.GM,
+            text: "The bridge sways.",
+          },
+        ],
+        totalLogCount: 1,
+      });
+      persistenceMocks.editEntry.mockResolvedValueOnce(undefined);
+      persistenceMocks.saveTurn.mockResolvedValueOnce(undefined);
+      llmMocks.send.mockImplementationOnce(async (_message, callbacks) => {
+        callbacks.onStoryStream("Your boot catches a plank.");
+        return { status: "completed" };
+      });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => {
+          harness.controls.setAction({
+            type: LogEntryMode.DO,
+            isRolling: true,
+          });
+        });
+        act(() => {
+          harness.controls.handleContinue();
+        });
+        await flushAsyncWork();
+
+        expect(harness.controls.action.isRolling).toBe(true);
+        expect(llmMocks.send).toHaveBeenCalledWith(
+          {
+            text: "The bridge sways. ",
+            mode: LogEntryMode.CONTINUE,
+            roll: undefined,
+          },
+          expect.any(Object),
+        );
+      } finally {
+        harness.cleanup();
+      }
+    });
+  });
 });

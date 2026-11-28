@@ -104,13 +104,70 @@ export async function ensureDesiredLogEntriesLoaded(
   return getStore().log;
 }
 
-export function injectMode(text: string, mode?: LogEntryMode): string {
-  if (mode === LogEntryMode.DIRECT) return `[Director's Note: ${text}]`;
-  if (mode === LogEntryMode.STORY) return text;
-  if (mode === LogEntryMode.DO) return `Action: ${text}`;
-  if (mode === LogEntryMode.SAY) return `You say: "${text}"`;
-  if (mode === LogEntryMode.CONTINUE) return getActiveContinuePrompt();
-  return text;
+const TRAILING_ROLL_PATTERN = /\s*\[Roll:\s*(\d{1,3})\/100\]\s*$/;
+
+export function stripTrailingRoll(text: string): string {
+  return text.replace(TRAILING_ROLL_PATTERN, "");
+}
+
+function stripOuterQuotes(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length >= 2) {
+    const first = trimmed[0];
+    const last = trimmed[trimmed.length - 1];
+    if (first === '"' && last === '"') {
+      return trimmed.slice(1, -1).trim();
+    }
+    if ((first === "“" && last === "”") || (first === "«" && last === "»")) {
+      const inner = trimmed.slice(1, -1);
+      if (!inner.includes(first) && !inner.includes(last)) {
+        return inner.trim();
+      }
+    }
+  }
+  return trimmed;
+}
+
+export function formatRollSuffix(roll?: number): string {
+  return roll !== undefined ? ` [Roll: ${roll}/100]` : "";
+}
+
+export function injectMode(
+  text: string,
+  mode?: LogEntryMode,
+  roll?: number,
+): string {
+  if (mode === LogEntryMode.CONTINUE) {
+    return `${getActiveContinuePrompt()}${formatRollSuffix(roll)}`;
+  }
+
+  let body = text;
+  let extractedRoll: string | undefined;
+  const match = TRAILING_ROLL_PATTERN.exec(body);
+  if (match) {
+    extractedRoll = match[1];
+    body = body.slice(0, match.index);
+  }
+  const rollSuffix =
+    roll !== undefined
+      ? formatRollSuffix(roll)
+      : extractedRoll !== undefined
+        ? ` [Roll: ${extractedRoll}/100]`
+        : "";
+
+  if (mode === LogEntryMode.DIRECT) {
+    return `[Director's Note: ${body}]${rollSuffix}`;
+  }
+  if (mode === LogEntryMode.STORY) {
+    return `${body}${rollSuffix}`;
+  }
+  if (mode === LogEntryMode.DO) {
+    return `Action: ${body}${rollSuffix}`;
+  }
+  if (mode === LogEntryMode.SAY) {
+    return `Dialogue: "${stripOuterQuotes(body)}"${rollSuffix}`;
+  }
+  return `${body}${rollSuffix}`;
 }
 
 // Per message, not per entry: a GM chain's joined text tokenizes differently.
@@ -136,54 +193,137 @@ function getHistoryMessageTokens(message: MergedMessage): number {
   return tokens;
 }
 
+function selectPinnedCards(storyCards: readonly StoryCard[]): StoryCard[] {
+  const seen = new Set<string>();
+  const pinned: StoryCard[] = [];
+  for (const card of storyCards) {
+    if (!card.isPinned || seen.has(card.id)) continue;
+    seen.add(card.id);
+    pinned.push(card);
+  }
+  return pinned;
+}
+
+function selectTriggeredCards(
+  storyCards: readonly StoryCard[],
+  triggeredIds: ReadonlySet<string>,
+  pinnedIds: ReadonlySet<string>,
+): StoryCard[] {
+  const seen = new Set<string>();
+  const triggered: StoryCard[] = [];
+  for (const card of storyCards) {
+    if (
+      card.isPinned ||
+      pinnedIds.has(card.id) ||
+      !triggeredIds.has(card.id) ||
+      seen.has(card.id)
+    ) {
+      continue;
+    }
+    seen.add(card.id);
+    triggered.push(card);
+  }
+  return triggered;
+}
+
 function collectCardsForText(
   text: string,
   storyCards: StoryCard[],
+  excludedIds?: ReadonlySet<string>,
 ): StoryCard[] {
   const matched: StoryCard[] = [];
+  const seen = new Set<string>();
   const lcText = text.toLowerCase();
 
   for (const card of storyCards) {
-    if (card.isPinned) continue;
+    if (card.isPinned || excludedIds?.has(card.id) || seen.has(card.id)) {
+      continue;
+    }
 
     if (
       card.triggers.some(
         (trigger) => trigger && lcText.includes(trigger.toLowerCase()),
       )
     ) {
-      if (!matched.find((existing) => existing.id === card.id)) {
-        matched.push(card);
-      }
+      seen.add(card.id);
+      matched.push(card);
     }
   }
 
   return matched;
 }
 
-function buildStoryBookPrompt(cards: StoryCard[]): string {
+const PINNED_STORYBOOK_HEADING = "**StoryBook:**";
+const TRIGGERED_STORYBOOK_HEADING = "**Relevant StoryBook:**";
+
+function buildStoryBookPrompt(
+  cards: StoryCard[],
+  heading = PINNED_STORYBOOK_HEADING,
+): string {
   if (!cards.length) return "";
 
-  let output = "**StoryBook:**\n";
-  for (let i = 0; i < cards.length; i++) {
-    const card = cards[i];
-    output += `\n${i + 1}. ${card.title}\n${card.content}\n`;
-  }
-
-  return output;
+  const entries = cards.map(
+    (card, i) => `${i + 1}. ${card.title}\n${card.content}`,
+  );
+  return `${heading}\n\n${entries.join("\n\n")}`;
 }
 
-function countStoryBookTokens(cards: StoryCard[]): number {
-  const content = buildStoryBookPrompt(cards);
+function countStoryBookTokens(
+  cards: StoryCard[],
+  heading = PINNED_STORYBOOK_HEADING,
+): number {
+  const content = buildStoryBookPrompt(cards, heading);
   return content ? countMessageTokens([{ role: "system", content }]) : 0;
+}
+
+function mergeLeadingSystem(
+  requiredMeta: readonly ChatMessage[],
+  pinnedStoryBook: string,
+  memoryBlock: string,
+): ChatMessage[] {
+  const extraParts = [pinnedStoryBook, memoryBlock].filter(Boolean);
+  if (requiredMeta.every((message) => message.role === "system")) {
+    const parts = [
+      ...requiredMeta.map((message) => message.content),
+      ...extraParts,
+    ].filter((part) => part.trim().length > 0);
+    return parts.length > 0
+      ? [{ role: "system", content: parts.join("\n\n") }]
+      : [];
+  }
+  return [
+    ...requiredMeta,
+    ...extraParts.map((content) => ({ role: "system" as const, content })),
+  ];
+}
+
+function mergeLateSystem(
+  triggeredStoryBook: string,
+  lateMeta: readonly ChatMessage[],
+): ChatMessage[] {
+  if (lateMeta.every((message) => message.role === "system")) {
+    const parts = [
+      triggeredStoryBook,
+      ...lateMeta.map((message) => message.content),
+    ].filter((part) => part.trim().length > 0);
+    return parts.length > 0
+      ? [{ role: "system", content: parts.join("\n\n") }]
+      : [];
+  }
+  return [
+    ...(triggeredStoryBook
+      ? [{ role: "system" as const, content: triggeredStoryBook }]
+      : []),
+    ...lateMeta,
+  ];
 }
 
 function mergeLogEntries(log: readonly LogEntry[]): MergedMessage[] {
   const merged: MergedMessage[] = [];
 
   for (const entry of log) {
-    const content = injectMode(entry.text, entry.mode);
-
     if (entry.role === LogEntryRole.GM) {
+      const content = entry.text;
       const chainKey = entry.chainId ?? entry.id;
       const last = merged[merged.length - 1];
 
@@ -200,7 +340,7 @@ function mergeLogEntries(log: readonly LogEntry[]): MergedMessage[] {
     } else {
       merged.push({
         role: "user",
-        content,
+        content: injectMode(entry.text, entry.mode),
         firstEntry: entry,
       });
     }
@@ -268,8 +408,12 @@ export function countMemoryChaptersTotalTokens(
 interface BaseCards {
   requiredTokens: number;
   requiredWithPinned: number;
-  includedCardIds: Set<string>;
-  includedCards: StoryCard[];
+  pinnedCardIds: Set<string>;
+  pinnedCards: StoryCard[];
+  pinnedStoryBookTokens: number;
+  triggeredCardIds: Set<string>;
+  triggeredCards: StoryCard[];
+  triggeredStoryBookTokens: number;
   storyBookTokens: number;
 }
 
@@ -289,35 +433,52 @@ function selectBaseCards(params: AssembleContextMessagesParams): BaseCards {
     userMessage,
   ]);
 
-  const pinnedCards = storyCards.filter((card) => card.isPinned);
-  const includedCardIds = new Set<string>(pinnedCards.map((card) => card.id));
-  const requiredWithPinned = requiredTokens + countStoryBookTokens(pinnedCards);
+  const pinnedCards = selectPinnedCards(storyCards);
+  const pinnedCardIds = new Set(pinnedCards.map((card) => card.id));
+  const pinnedStoryBookTokens = countStoryBookTokens(
+    pinnedCards,
+    PINNED_STORYBOOK_HEADING,
+  );
+  const requiredWithPinned = requiredTokens + pinnedStoryBookTokens;
 
-  let includedCards = storyCards.filter((card) => includedCardIds.has(card.id));
-  let storyBookTokens = countStoryBookTokens(includedCards);
+  const triggeredCardIds = new Set<string>();
+  let triggeredCards: StoryCard[] = [];
+  let triggeredStoryBookTokens = 0;
 
   const currentCards = currentText
-    ? collectCardsForText(currentText, storyCards).filter(
-        (card) => !includedCardIds.has(card.id),
-      )
+    ? collectCardsForText(currentText, storyCards, pinnedCardIds)
     : [];
-  if (
-    currentCards.length > 0 &&
-    requiredTokens +
-      countStoryBookTokens([...includedCards, ...currentCards]) <=
+  if (currentCards.length > 0) {
+    const candidateIds = new Set(currentCards.map((card) => card.id));
+    const candidateCards = selectTriggeredCards(
+      storyCards,
+      candidateIds,
+      pinnedCardIds,
+    );
+    const candidateTokens = countStoryBookTokens(
+      candidateCards,
+      TRIGGERED_STORYBOOK_HEADING,
+    );
+    if (
+      requiredTokens + pinnedStoryBookTokens + candidateTokens <=
       promptBudget
-  ) {
-    currentCards.forEach((card) => includedCardIds.add(card.id));
-    includedCards = storyCards.filter((card) => includedCardIds.has(card.id));
-    storyBookTokens = countStoryBookTokens(includedCards);
+    ) {
+      candidateIds.forEach((id) => triggeredCardIds.add(id));
+      triggeredCards = candidateCards;
+      triggeredStoryBookTokens = candidateTokens;
+    }
   }
 
   return {
     requiredTokens,
     requiredWithPinned,
-    includedCardIds,
-    includedCards,
-    storyBookTokens,
+    pinnedCardIds,
+    pinnedCards,
+    pinnedStoryBookTokens,
+    triggeredCardIds,
+    triggeredCards,
+    triggeredStoryBookTokens,
+    storyBookTokens: pinnedStoryBookTokens + triggeredStoryBookTokens,
   };
 }
 
@@ -481,8 +642,11 @@ function assembleWholeHistory(
     promptBudget,
     includeLogEntry,
   } = params;
-  const { requiredTokens, includedCardIds } = base;
-  let { includedCards, storyBookTokens } = base;
+  const { requiredTokens, pinnedCardIds, pinnedCards, pinnedStoryBookTokens } =
+    base;
+  const triggeredCardIds = new Set(base.triggeredCardIds);
+  let triggeredCards = [...base.triggeredCards];
+  let triggeredStoryBookTokens = base.triggeredStoryBookTokens;
 
   const effectiveLog = includeLogEntry ? log.filter(includeLogEntry) : log;
   const mergedLog = mergeLogEntries(effectiveLog);
@@ -500,41 +664,66 @@ function assembleWholeHistory(
     totalVerbatimTokens += messageTokens;
     if (hitTokenLimit) continue;
 
-    const matchedCards = collectCardsForText(message.content, storyCards);
-    const newCards = matchedCards.filter(
-      (card) => !includedCardIds.has(card.id),
+    const matchedCards = collectCardsForText(
+      message.content,
+      storyCards,
+      pinnedCardIds,
     );
-    const tentativeStoryBookTokens =
-      newCards.length > 0
-        ? countStoryBookTokens([...includedCards, ...newCards])
-        : storyBookTokens;
+    const newCards = matchedCards.filter(
+      (card) => !triggeredCardIds.has(card.id),
+    );
+    let candidateTriggeredCards = triggeredCards;
+    let tentativeTriggeredTokens = triggeredStoryBookTokens;
+    if (newCards.length > 0) {
+      const candidateIds = new Set(triggeredCardIds);
+      newCards.forEach((card) => candidateIds.add(card.id));
+      candidateTriggeredCards = selectTriggeredCards(
+        storyCards,
+        candidateIds,
+        pinnedCardIds,
+      );
+      tentativeTriggeredTokens = countStoryBookTokens(
+        candidateTriggeredCards,
+        TRIGGERED_STORYBOOK_HEADING,
+      );
+    }
 
     const totalTokens =
-      requiredTokens + tentativeStoryBookTokens + historyTokens + messageTokens;
+      requiredTokens +
+      pinnedStoryBookTokens +
+      tentativeTriggeredTokens +
+      historyTokens +
+      messageTokens;
     if (totalTokens <= promptBudget) {
       selectedHistory.unshift({ role: message.role, content: message.content });
       historyTokens += messageTokens;
       if (newCards.length > 0) {
-        newCards.forEach((card) => includedCardIds.add(card.id));
-        includedCards = storyCards.filter((card) =>
-          includedCardIds.has(card.id),
-        );
-        storyBookTokens = countStoryBookTokens(includedCards);
+        newCards.forEach((card) => triggeredCardIds.add(card.id));
+        triggeredCards = candidateTriggeredCards;
+        triggeredStoryBookTokens = tentativeTriggeredTokens;
       }
     } else {
       hitTokenLimit = true;
     }
   }
 
-  const storyBookContent = buildStoryBookPrompt(includedCards);
+  const storyBookTokens = pinnedStoryBookTokens + triggeredStoryBookTokens;
+  const includedCards = [...pinnedCards, ...triggeredCards];
+  const pinnedStoryBook = buildStoryBookPrompt(
+    pinnedCards,
+    PINNED_STORYBOOK_HEADING,
+  );
+  const triggeredStoryBook = buildStoryBookPrompt(
+    triggeredCards,
+    TRIGGERED_STORYBOOK_HEADING,
+  );
 
-  const messages: ChatMessage[] = [...requiredMeta];
-  if (storyBookContent) {
-    messages.push({ role: "system", content: storyBookContent });
-  }
-  messages.push(...selectedHistory);
-  messages.push(...lateMeta);
-  messages.push(userMessage);
+  const messages: ChatMessage[] = [
+    ...mergeLeadingSystem(requiredMeta, pinnedStoryBook, ""),
+    ...selectedHistory,
+    ...mergeLateSystem(triggeredStoryBook, lateMeta),
+    userMessage,
+  ];
 
   return {
     messages,
@@ -588,10 +777,18 @@ const entryTokenCache = new WeakMap<
 >();
 
 function toEntryUnit(entry: LogEntry): EntryUnit {
-  const content = injectMode(entry.text, entry.mode);
   return entry.role === LogEntryRole.GM
-    ? { role: "assistant", content, chainKey: entry.chainId ?? entry.id, entry }
-    : { role: "user", content, entry };
+    ? {
+        role: "assistant",
+        content: entry.text,
+        chainKey: entry.chainId ?? entry.id,
+        entry,
+      }
+    : {
+        role: "user",
+        content: injectMode(entry.text, entry.mode),
+        entry,
+      };
 }
 
 function countUnitTokens(unit: EntryUnit): number {
@@ -655,8 +852,8 @@ function expandFittingChapters(
     findBoundaryOffsetInLog(log, chapters[activeCount - 1], oldestLoadedIndex) +
     1;
 
-  const matchedIds = new Set(base.includedCardIds);
-  let matchedCards = [...base.includedCards];
+  const matchedTriggeredIds = new Set(base.triggeredCardIds);
+  let matchedTriggeredCards = [...base.triggeredCards];
   let matchedStoryBookTokens = base.storyBookTokens;
   let verbatimTokens = 0;
 
@@ -666,13 +863,24 @@ function expandFittingChapters(
       const unit = toEntryUnit(entry);
       if (isEmptyEntryUnit(unit)) continue;
       verbatimTokens += countUnitTokens(unit) + (verbatimTokens > 0 ? 1 : 0);
-      const newCards = collectCardsForText(unit.content, storyCards).filter(
-        (card) => !matchedIds.has(card.id),
-      );
+      const newCards = collectCardsForText(
+        unit.content,
+        storyCards,
+        base.pinnedCardIds,
+      ).filter((card) => !matchedTriggeredIds.has(card.id));
       if (newCards.length > 0) {
-        newCards.forEach((card) => matchedIds.add(card.id));
-        matchedCards = storyCards.filter((card) => matchedIds.has(card.id));
-        matchedStoryBookTokens = countStoryBookTokens(matchedCards);
+        newCards.forEach((card) => matchedTriggeredIds.add(card.id));
+        matchedTriggeredCards = selectTriggeredCards(
+          storyCards,
+          matchedTriggeredIds,
+          base.pinnedCardIds,
+        );
+        matchedStoryBookTokens =
+          base.pinnedStoryBookTokens +
+          countStoryBookTokens(
+            matchedTriggeredCards,
+            TRIGGERED_STORYBOOK_HEADING,
+          );
       }
     }
   };
@@ -691,11 +899,7 @@ function expandFittingChapters(
     }
 
     if (activeCount === 1) {
-      const whole = assembleWholeHistory(
-        params,
-        selectBaseCards(params),
-        chapters.length,
-      );
+      const whole = assembleWholeHistory(params, base, chapters.length);
       if (!whole.hitTokenLimit) {
         return { activeCount: 0, wholeIfAllExpanded: whole };
       }
@@ -704,8 +908,8 @@ function expandFittingChapters(
 
     const prevTokens = verbatimTokens;
     const prevStoryBookTokens = matchedStoryBookTokens;
-    const prevIds = new Set(matchedIds);
-    const prevCards = matchedCards;
+    const prevIds = new Set(matchedTriggeredIds);
+    const prevCards = matchedTriggeredCards;
 
     addEntries(log.slice(candidateStartOffset, currentStartOffset));
     const remainingMemoryTokens = Math.min(
@@ -718,9 +922,9 @@ function expandFittingChapters(
     ) {
       verbatimTokens = prevTokens;
       matchedStoryBookTokens = prevStoryBookTokens;
-      matchedIds.clear();
-      prevIds.forEach((id) => matchedIds.add(id));
-      matchedCards = prevCards;
+      matchedTriggeredIds.clear();
+      prevIds.forEach((id) => matchedTriggeredIds.add(id));
+      matchedTriggeredCards = prevCards;
       break;
     }
 
@@ -774,8 +978,12 @@ function assembleWithMemory(
     }))
     .filter((unit) => unit.tokens > 0);
 
-  const { requiredTokens, includedCardIds } = base;
-  let { includedCards, storyBookTokens } = base;
+  const { requiredTokens, pinnedCardIds, pinnedCards, pinnedStoryBookTokens } =
+    base;
+  const triggeredCardIds = new Set(base.triggeredCardIds);
+  let triggeredCards = [...base.triggeredCards];
+  let triggeredStoryBookTokens = base.triggeredStoryBookTokens;
+  let storyBookTokens = base.storyBookTokens;
   const historyLimit = promptBudget - requiredTokens;
   const historyBudget = Math.max(0, historyLimit - storyBookTokens);
   const blockOverhead = getMemoryBlockOverhead();
@@ -793,17 +1001,32 @@ function assembleWithMemory(
     historyTokens: number,
     limit: number,
   ) => {
-    const newCards = collectCardsForText(text, storyCards).filter(
-      (card) => !includedCardIds.has(card.id),
-    );
-    const nextStoryBookTokens =
-      newCards.length > 0
-        ? countStoryBookTokens([...includedCards, ...newCards])
-        : storyBookTokens;
+    const newCards = collectCardsForText(
+      text,
+      storyCards,
+      pinnedCardIds,
+    ).filter((card) => !triggeredCardIds.has(card.id));
+    let candidateTriggeredCards = triggeredCards;
+    let nextTriggeredTokens = triggeredStoryBookTokens;
+    if (newCards.length > 0) {
+      const candidateIds = new Set(triggeredCardIds);
+      newCards.forEach((card) => candidateIds.add(card.id));
+      candidateTriggeredCards = selectTriggeredCards(
+        storyCards,
+        candidateIds,
+        pinnedCardIds,
+      );
+      nextTriggeredTokens = countStoryBookTokens(
+        candidateTriggeredCards,
+        TRIGGERED_STORYBOOK_HEADING,
+      );
+    }
+    const nextStoryBookTokens = pinnedStoryBookTokens + nextTriggeredTokens;
     if (nextStoryBookTokens + historyTokens > limit) return false;
     if (newCards.length > 0) {
-      newCards.forEach((card) => includedCardIds.add(card.id));
-      includedCards = storyCards.filter((card) => includedCardIds.has(card.id));
+      newCards.forEach((card) => triggeredCardIds.add(card.id));
+      triggeredCards = candidateTriggeredCards;
+      triggeredStoryBookTokens = nextTriggeredTokens;
       storyBookTokens = nextStoryBookTokens;
     }
     return true;
@@ -858,21 +1081,24 @@ function assembleWithMemory(
 
   fillVerbatim(historyLimit);
 
-  const messages: ChatMessage[] = [...requiredMeta];
-  const storyBookContent = buildStoryBookPrompt(includedCards);
-  if (storyBookContent) {
-    messages.push({ role: "system", content: storyBookContent });
-  }
-  if (selectedChapters.length > 0) {
-    messages.push({
-      role: "system",
-      content: formatMemoryBlock(selectedChapters),
-    });
-  }
+  const includedCards = [...pinnedCards, ...triggeredCards];
+  const pinnedStoryBook = buildStoryBookPrompt(
+    pinnedCards,
+    PINNED_STORYBOOK_HEADING,
+  );
+  const triggeredStoryBook = buildStoryBookPrompt(
+    triggeredCards,
+    TRIGGERED_STORYBOOK_HEADING,
+  );
+  const memoryBlock =
+    selectedChapters.length > 0 ? formatMemoryBlock(selectedChapters) : "";
   const verbatimMessages = joinVerbatimUnits(selectedVerbatim);
-  messages.push(...verbatimMessages);
-  messages.push(...lateMeta);
-  messages.push(userMessage);
+  const messages: ChatMessage[] = [
+    ...mergeLeadingSystem(requiredMeta, pinnedStoryBook, memoryBlock),
+    ...verbatimMessages,
+    ...mergeLateSystem(triggeredStoryBook, lateMeta),
+    userMessage,
+  ];
 
   const chapterPartNumber = new Map<string, number>();
   options.chapters.forEach((chapter, index) => {
