@@ -31,6 +31,7 @@ import { Action, getLogErrorReason } from "@/lib/play-utils";
 import { showSaveError } from "@/lib/save-errors";
 import {
   cancelStoryMemory,
+  isStoryMemoryBackfilling,
   scheduleStoryMemory,
 } from "@/services/story-memory";
 
@@ -656,7 +657,7 @@ export function usePlaySession(
   );
 
   const handleContinue = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
     const lastEntry = useTaleStore.getState().log.at(-1);
     if (lastEntry?.role !== LogEntryRole.GM) return;
     const nextText = lastEntry.text + " ";
@@ -680,7 +681,7 @@ export function usePlaySession(
 
   const handleSubmit = useCallback(async () => {
     if (!input.trim()) return;
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
     if (!isModelRoleConfigured(narratorConfig)) {
       toast.error("No narrator model selected. Choose one in Settings.");
       return;
@@ -768,7 +769,7 @@ export function usePlaySession(
   ]);
 
   const handleRetry = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
     randomSeed();
 
     const stateLog = useTaleStore.getState().log;
@@ -813,10 +814,10 @@ export function usePlaySession(
       return;
     }
     console.warn("Cannot retry, log state is not as expected.");
-  }, [loading, saving, executeLlmSend, removeLastLogEntry, randomSeed]);
+  }, [loading, saving, taleId, executeLlmSend, removeLastLogEntry, randomSeed]);
 
   const handleUndo = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
 
     const lastEntry = useTaleStore.getState().log.at(-1);
     if (!lastEntry) return;
@@ -844,7 +845,7 @@ export function usePlaySession(
   }, [loading, saving, taleId, undoToEntryCount]);
 
   const handleRedo = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
 
     const lastUndone = useTaleStore.getState().undoStack.at(-1);
     if (!lastUndone) return;

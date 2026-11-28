@@ -31,7 +31,10 @@ import {
   findEnclosingChapter,
   isMeaningfulTextChange,
 } from "@/lib/story-memory";
-import { scheduleStaleMemoryRedo } from "@/services/story-memory";
+import {
+  scheduleStaleMemoryRedo,
+  useStoryMemoryStatusStore,
+} from "@/services/story-memory";
 import {
   getAutoNarrationItem,
   groupLogEntriesIntoBlocks,
@@ -76,6 +79,9 @@ export default function Play() {
   const { fontSize, setFontSize } = useSettingsStore();
   const narratorConfig = useSettingsStore((state) => state.modelRoles.narrator);
   const autoNarrate = useSettingsStore((state) => state.autoNarrate);
+  const isBackfillingMemory = useStoryMemoryStatusStore(
+    (state) => state.taleId === taleId && state.activity === "backfilling",
+  );
   const { isMobilePlatform } = useIsMobile();
   const { lastPlayedTaleId } = useLastPlayedStore();
   const { load, loading: isLoadingTale } = useLoadTale();
@@ -349,6 +355,7 @@ export default function Play() {
             blocks={blocks}
             loadingOlder={loadingOlder}
             isStreaming={loading}
+            editDisabled={isBackfillingMemory}
             currentlyEditingLogId={currentlyEditingLogId}
             setCurrentlyEditingLogId={setCurrentlyEditingLogId}
             updateLogEntry={commitLogEntryEdit}
@@ -371,6 +378,7 @@ export default function Play() {
               onStop={handleStop}
               loading={loading}
               saving={saving}
+              locked={isBackfillingMemory}
               onContinue={handleContinue}
               onRetry={handleRetry}
               onUndo={handleUndo}

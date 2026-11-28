@@ -134,6 +134,52 @@ function clearStatus() {
   });
 }
 
+export function isStoryMemoryBackfilling(taleId: string): boolean {
+  const state = useStoryMemoryStatusStore.getState();
+  return state.taleId === taleId && state.activity === "backfilling";
+}
+
+export interface MemoryIndexRange {
+  startIndex: number;
+  endExclusive: number;
+}
+
+export function findUnsummarizedEarlierGaps(
+  chapters: readonly IndexedMemoryChapter[],
+  oldestLoadedIndex: number,
+): MemoryIndexRange[] {
+  if (chapters.length === 0) {
+    return oldestLoadedIndex > 0
+      ? [{ startIndex: 0, endExclusive: oldestLoadedIndex }]
+      : [];
+  }
+  const gaps: MemoryIndexRange[] = [];
+  if (chapters[0].startIndex > 0) {
+    gaps.push({ startIndex: 0, endExclusive: chapters[0].startIndex });
+  }
+  for (let i = 0; i < chapters.length - 1; i += 1) {
+    const gapStart = chapters[i].endIndex + 1;
+    if (gapStart < chapters[i + 1].startIndex) {
+      gaps.push({
+        startIndex: gapStart,
+        endExclusive: chapters[i + 1].startIndex,
+      });
+    }
+  }
+  const afterLast = chapters[chapters.length - 1].endIndex + 1;
+  if (afterLast < oldestLoadedIndex) {
+    gaps.push({ startIndex: afterLast, endExclusive: oldestLoadedIndex });
+  }
+  return gaps;
+}
+
+export function hasUnsummarizedEarlierGap(
+  chapters: readonly IndexedMemoryChapter[],
+  oldestLoadedIndex: number,
+): boolean {
+  return findUnsummarizedEarlierGaps(chapters, oldestLoadedIndex).length > 0;
+}
+
 export interface CompactionPlan {
   entries: LogEntry[];
   fromId: string;
@@ -333,19 +379,33 @@ export function planMemoryFold(
 
   const maxFoldable = chapters.length - 2;
   const goal = Math.max(totalTokens - cap, Math.floor(totalTokens * 0.5));
-  let foldedTokens = 0;
-  let count = 0;
-  while (count < maxFoldable && (count < 2 || foldedTokens < goal)) {
-    foldedTokens += countMemoryChapterTokens(chapters[count].text);
-    count += 1;
+  let runStart = 0;
+  while (runStart < maxFoldable) {
+    let runEnd = runStart + 1;
+    while (
+      runEnd < maxFoldable &&
+      chapters[runEnd - 1].endIndex + 1 >= chapters[runEnd].startIndex
+    ) {
+      runEnd += 1;
+    }
+    if (runEnd - runStart >= 2) {
+      let foldedTokens = 0;
+      let count = 0;
+      while (runStart + count < runEnd && (count < 2 || foldedTokens < goal)) {
+        foldedTokens += countMemoryChapterTokens(
+          chapters[runStart + count].text,
+        );
+        count += 1;
+      }
+      const slice = chapters.slice(runStart, runStart + count);
+      return {
+        chapters: slice,
+        target: slice[slice.length - 1],
+      };
+    }
+    runStart = runEnd;
   }
-  if (count < 2) return null;
-
-  const slice = chapters.slice(0, count);
-  return {
-    chapters: slice,
-    target: slice[slice.length - 1],
-  };
+  return null;
 }
 
 export function planEarlierChunks(
@@ -411,8 +471,13 @@ export function shouldOfferCatchUpBanner(input: {
   historyBudget: number;
 }): boolean {
   if (!input.storyMemory || !input.helperConfigured) return false;
-  if (input.memoryChapters.length > 0) return false;
   if (input.historyBudget <= 0) return false;
+  if (input.memoryChapters.length > 0) {
+    return hasUnsummarizedEarlierGap(
+      input.memoryChapters,
+      input.oldestLoadedIndex,
+    );
+  }
   if (input.oldestLoadedIndex > 0) return true;
 
   const blocks = groupAtomicLogBlocks(input.log);
@@ -649,10 +714,11 @@ async function executeFold(
   taleId: string,
   plan: FoldPlan,
   signal: AbortSignal,
+  activity: "folding" | "backfilling" = "folding",
 ): Promise<boolean> {
   setStatus({
     taleId,
-    activity: "folding",
+    activity,
     targetEntryId: plan.target.endEntryId,
     progress: null,
   });
@@ -812,21 +878,65 @@ export async function summarizeNow(taleId: string): Promise<boolean> {
     taleId,
     { background: false },
     async (signal) => {
-      const state = useTaleStore.getState();
-      const historyBudget = estimateHistoryBudget(taleId);
-      const plan = planMemoryCompaction({
-        log: state.log,
-        oldestLoadedIndex: state.oldestLoadedIndex,
-        chapters: state.memoryChapters,
-        historyBudget,
-        maxChunkTokens: memoryChunkInputBudget(),
-        force: true,
-      });
-      if (!plan) return false;
-      return executeCompaction(taleId, plan, signal);
+      try {
+        const state = useTaleStore.getState();
+        const historyBudget = estimateHistoryBudget(taleId);
+        const plan = planMemoryCompaction({
+          log: state.log,
+          oldestLoadedIndex: state.oldestLoadedIndex,
+          chapters: state.memoryChapters,
+          historyBudget,
+          maxChunkTokens: memoryChunkInputBudget(),
+          force: true,
+        });
+        if (!plan) return false;
+        return await executeCompaction(taleId, plan, signal);
+      } catch (error) {
+        if (signal.aborted) return false;
+        throw error;
+      }
     },
   );
   return Boolean(result);
+}
+
+function computeBackfillTailCutExclusive(
+  log: readonly LogEntry[],
+  oldestLoadedIndex: number,
+  historyBudget: number,
+  existingChapters: readonly IndexedMemoryChapter[],
+): number {
+  const currentMemoryTokens = countMemoryChaptersTotalTokens(existingChapters);
+  const memoryCap = Math.floor(MEMORY_CAP_SHARE * historyBudget);
+  const availableVerbatim = Math.max(
+    0,
+    historyBudget - Math.min(currentMemoryTokens, memoryCap),
+  );
+  const blocks = groupAtomicLogBlocks(log);
+  const narrationIndices: number[] = [];
+  blocks.forEach((block, index) => {
+    if (block.hasNarration) narrationIndices.push(index);
+  });
+  if (narrationIndices.length <= MIN_VERBATIM_BLOCKS) {
+    return oldestLoadedIndex;
+  }
+  const floorBlock =
+    narrationIndices[narrationIndices.length - MIN_VERBATIM_BLOCKS];
+  let kept = 0;
+  let cutBlock = blocks.length;
+  while (cutBlock > 0) {
+    const tokens = countLogVerbatimTokens(blocks[cutBlock - 1].entries);
+    if (kept + tokens > KEEP_WATER * availableVerbatim) break;
+    kept += tokens;
+    cutBlock -= 1;
+  }
+  cutBlock = Math.min(cutBlock, floorBlock);
+  while (cutBlock > 0 && !blocks[cutBlock - 1].hasNarration) {
+    cutBlock -= 1;
+  }
+  return cutBlock > 0
+    ? oldestLoadedIndex + blocks[cutBlock - 1].endOffset + 1
+    : oldestLoadedIndex;
 }
 
 export async function summarizeEarlier(taleId: string): Promise<boolean> {
@@ -838,6 +948,12 @@ export async function summarizeEarlier(taleId: string): Promise<boolean> {
     taleId,
     { background: false },
     async (signal) => {
+      setStatus({
+        taleId,
+        activity: "backfilling",
+        targetEntryId: null,
+        progress: null,
+      });
       const state = useTaleStore.getState();
       const historyBudget = estimateHistoryBudget(taleId);
       const maxTokens = memoryChunkInputBudget();
@@ -847,96 +963,112 @@ export async function summarizeEarlier(taleId: string): Promise<boolean> {
           : await getStoryMemoryChapters(taleId);
       if (signal.aborted) return false;
 
-      let rangeEndExclusive = 0;
-      if (existingChapters.length > 0) {
-        rangeEndExclusive = existingChapters[0].startIndex;
+      let ranges: MemoryIndexRange[];
+      if (existingChapters.length === 0) {
+        const tailCut = computeBackfillTailCutExclusive(
+          state.log,
+          state.oldestLoadedIndex,
+          historyBudget,
+          [],
+        );
+        ranges = tailCut > 0 ? [{ startIndex: 0, endExclusive: tailCut }] : [];
       } else {
-        const availableVerbatim = historyBudget;
-        const blocks = groupAtomicLogBlocks(state.log);
-        const narrationIndices: number[] = [];
-        blocks.forEach((block, index) => {
-          if (block.hasNarration) narrationIndices.push(index);
-        });
-        if (narrationIndices.length <= MIN_VERBATIM_BLOCKS) return false;
-        const floorBlock =
-          narrationIndices[narrationIndices.length - MIN_VERBATIM_BLOCKS];
-        let kept = 0;
-        let cutBlock = blocks.length;
-        while (cutBlock > 0) {
-          const tokens = countLogVerbatimTokens(blocks[cutBlock - 1].entries);
-          if (kept + tokens > KEEP_WATER * availableVerbatim) break;
-          kept += tokens;
-          cutBlock -= 1;
+        ranges = findUnsummarizedEarlierGaps(
+          existingChapters,
+          state.oldestLoadedIndex,
+        );
+        const lastGap = ranges.at(-1);
+        const lastChapter = existingChapters[existingChapters.length - 1];
+        if (lastGap && lastGap.startIndex > lastChapter.endIndex) {
+          const tailCut = computeBackfillTailCutExclusive(
+            state.log,
+            state.oldestLoadedIndex,
+            historyBudget,
+            existingChapters,
+          );
+          if (tailCut > lastGap.endExclusive) {
+            lastGap.endExclusive = tailCut;
+          }
         }
-        cutBlock = Math.min(cutBlock, floorBlock);
-        while (cutBlock > 0 && !blocks[cutBlock - 1].hasNarration) {
-          cutBlock -= 1;
-        }
-        rangeEndExclusive =
-          cutBlock > 0
-            ? state.oldestLoadedIndex + blocks[cutBlock - 1].endOffset + 1
-            : state.oldestLoadedIndex;
       }
 
-      if (rangeEndExclusive <= 0) return false;
+      if (ranges.length === 0) return false;
 
-      const earlierEntries = await getLogEntries(taleId, 0, rangeEndExclusive);
-      if (signal.aborted || earlierEntries.length === 0) return false;
-
-      const chunks = planEarlierChunks(earlierEntries, 0, maxTokens);
+      const chunks: EarlierChunkPlan[] = [];
+      for (const range of ranges) {
+        if (signal.aborted) return false;
+        const count = range.endExclusive - range.startIndex;
+        if (count <= 0) continue;
+        const earlierEntries = await getLogEntries(
+          taleId,
+          range.startIndex,
+          count,
+        );
+        if (signal.aborted) return false;
+        if (earlierEntries.length === 0) continue;
+        chunks.push(
+          ...planEarlierChunks(earlierEntries, range.startIndex, maxTokens),
+        );
+      }
       if (chunks.length === 0) return false;
 
       let wroteAny = false;
-      const producedTexts: string[] = [];
-      for (let i = 0; i < chunks.length; i += 1) {
-        if (signal.aborted) break;
-        const chunk = chunks[i];
-        setStatus({
-          taleId,
-          activity: "backfilling",
-          targetEntryId: chunk.endEntryId,
-          progress: { done: i + 1, total: chunks.length },
-        });
-        const text = await generateChapterSummary(
-          {
-            plot: activePlot(),
-            earlierSummaries: producedTexts.slice(-3),
-            entries: chunk.entries,
-            compact: historyBudget < COMPACT_HISTORY_BUDGET_THRESHOLD,
-          },
-          signal,
-        );
-        if (signal.aborted) break;
-        const write: MemoryWrite = {
-          entryId: chunk.endEntryId,
-          expected: undefined,
-          next: { fromId: chunk.fromId, text },
-        };
-        const indices = new Map([
-          [
-            chunk.endEntryId,
-            { startIndex: chunk.startIndex, endIndex: chunk.endIndex },
-          ],
-        ]);
-        const applied = await commitMemoryWrites(
-          taleId,
-          [write],
-          indices,
-          signal,
-          [chunk.endIndex, chunk.endIndex],
-        );
-        if (applied) {
-          wroteAny = true;
-          producedTexts.push(text);
+      try {
+        for (let i = 0; i < chunks.length; i += 1) {
+          if (signal.aborted) break;
+          const chunk = chunks[i];
+          setStatus({
+            taleId,
+            activity: "backfilling",
+            targetEntryId: chunk.endEntryId,
+            progress: { done: i + 1, total: chunks.length },
+          });
+          const text = await generateChapterSummary(
+            {
+              plot: activePlot(),
+              earlierSummaries: selectEarlierContext(
+                useTaleStore.getState().memoryChapters,
+                chunk.startIndex,
+              ),
+              entries: chunk.entries,
+              compact: historyBudget < COMPACT_HISTORY_BUDGET_THRESHOLD,
+            },
+            signal,
+          );
+          if (signal.aborted) break;
+          const write: MemoryWrite = {
+            entryId: chunk.endEntryId,
+            expected: undefined,
+            next: { fromId: chunk.fromId, text },
+          };
+          const indices = new Map([
+            [
+              chunk.endEntryId,
+              { startIndex: chunk.startIndex, endIndex: chunk.endIndex },
+            ],
+          ]);
+          const applied = await commitMemoryWrites(
+            taleId,
+            [write],
+            indices,
+            signal,
+            [chunk.endIndex, chunk.endIndex],
+          );
+          if (applied) {
+            wroteAny = true;
+          }
         }
-      }
 
-      while (!signal.aborted) {
-        const latestChapters = useTaleStore.getState().memoryChapters;
-        const fold = planMemoryFold(latestChapters, historyBudget);
-        if (!fold) break;
-        const folded = await executeFold(taleId, fold, signal);
-        if (!folded) break;
+        while (!signal.aborted) {
+          const latestChapters = useTaleStore.getState().memoryChapters;
+          const fold = planMemoryFold(latestChapters, historyBudget);
+          if (!fold) break;
+          const folded = await executeFold(taleId, fold, signal, "backfilling");
+          if (!folded) break;
+        }
+      } catch (error) {
+        if (signal.aborted) return wroteAny;
+        throw error;
       }
 
       return wroteAny;
@@ -956,12 +1088,17 @@ export async function redoMemoryChapter(
     taleId,
     { background: false },
     async (signal) => {
-      const chapters = useTaleStore.getState().memoryChapters;
-      const target = chapters.find(
-        (chapter) => chapter.endEntryId === endEntryId,
-      );
-      if (!target) return false;
-      return executeRedoChapter(taleId, target, chapters, signal);
+      try {
+        const chapters = useTaleStore.getState().memoryChapters;
+        const target = chapters.find(
+          (chapter) => chapter.endEntryId === endEntryId,
+        );
+        if (!target) return false;
+        return await executeRedoChapter(taleId, target, chapters, signal);
+      } catch (error) {
+        if (signal.aborted) return false;
+        throw error;
+      }
     },
   );
   return Boolean(result);

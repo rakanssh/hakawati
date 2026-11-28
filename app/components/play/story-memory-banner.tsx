@@ -43,9 +43,7 @@ export function StoryMemoryBanner({ isStreaming }: { isStreaming: boolean }) {
     (state) => state.dismissBanner,
   );
 
-  const isBackfilling =
-    statusTaleId === taleId &&
-    (activity === "backfilling" || activity === "folding");
+  const isBackfilling = statusTaleId === taleId && activity === "backfilling";
 
   const showPrompt = useMemo(() => {
     if (isStreaming || dismissed || isBackfilling) return false;

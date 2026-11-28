@@ -17,6 +17,7 @@ interface LogControlShortcutProps {
   handleStop?: () => void;
   loading?: boolean;
   saving?: boolean;
+  disabled?: boolean;
 }
 
 export function useLogControlShortcuts({
@@ -26,6 +27,7 @@ export function useLogControlShortcuts({
   handleRetry,
   handleStop,
   saving = false,
+  disabled = false,
 }: LogControlShortcutProps) {
   const { undo, redo } = useTaleStore();
   const effectiveUndo = handleUndo ?? undo;
@@ -56,7 +58,7 @@ export function useLogControlShortcuts({
 
       if (e.key === "z" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
         e.preventDefault();
-        if (!loading && !saving) {
+        if (!loading && !saving && !disabled) {
           effectiveUndo();
         }
       }
@@ -66,14 +68,14 @@ export function useLogControlShortcuts({
         (e.key === "z" && (e.ctrlKey || e.metaKey) && e.shiftKey)
       ) {
         e.preventDefault();
-        if (!loading && !saving) {
+        if (!loading && !saving && !disabled) {
           effectiveRedo();
         }
       }
 
       if (e.key === "r" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        if (!loading && !saving) {
+        if (!loading && !saving && !disabled) {
           handleRetry();
         }
       }
@@ -84,7 +86,15 @@ export function useLogControlShortcuts({
       globalThis.removeEventListener("keydown", handleKeyDown, {
         capture: true,
       });
-  }, [effectiveUndo, effectiveRedo, handleRetry, handleStop, loading, saving]);
+  }, [
+    effectiveUndo,
+    effectiveRedo,
+    handleRetry,
+    handleStop,
+    loading,
+    saving,
+    disabled,
+  ]);
 }
 
 // The composer sizes these, larger on phones than on desktop.
@@ -96,6 +106,7 @@ interface RetryControlProps {
   handleRetry: () => void;
   loading?: boolean;
   saving?: boolean;
+  disabled?: boolean;
   /** Names the action beside its icon; hidden again in a narrow composer. */
   showLabel?: boolean;
 }
@@ -105,6 +116,7 @@ export function RetryControl({
   handleRetry,
   loading = false,
   saving = false,
+  disabled = false,
   showLabel = false,
 }: RetryControlProps) {
   const { t } = useLingui();
@@ -118,7 +130,7 @@ export function RetryControl({
           size={showLabel ? "default" : "icon"}
           className={cn(historyButtonClass, className)}
           onClick={handleRetry}
-          disabled={loading || saving}
+          disabled={loading || saving || disabled}
           aria-label={t`Retry`}
         >
           <RefreshCwIcon className="size-5" strokeWidth={1.5} />
@@ -140,6 +152,7 @@ interface HistoryControlButtonProps {
   handleRedo?: () => void;
   loading?: boolean;
   saving?: boolean;
+  disabled?: boolean;
   showLabel?: boolean;
 }
 
@@ -148,6 +161,7 @@ export function UndoControl({
   handleUndo,
   loading = false,
   saving = false,
+  disabled = false,
   showLabel = false,
 }: HistoryControlButtonProps) {
   const { t } = useLingui();
@@ -163,7 +177,7 @@ export function UndoControl({
           size={showLabel ? "default" : "icon"}
           className={cn(historyButtonClass, className)}
           onClick={effectiveUndo}
-          disabled={loading || saving}
+          disabled={loading || saving || disabled}
           aria-label={t`Undo`}
         >
           <UndoIcon className="size-5 rtl:scale-x-[-1]" strokeWidth={1.5} />
@@ -184,6 +198,7 @@ export function RedoControl({
   handleRedo,
   loading = false,
   saving = false,
+  disabled = false,
   showLabel = false,
 }: HistoryControlButtonProps) {
   const { t } = useLingui();
@@ -199,7 +214,7 @@ export function RedoControl({
           size={showLabel ? "default" : "icon"}
           className={cn(historyButtonClass, className)}
           onClick={effectiveRedo}
-          disabled={loading || saving}
+          disabled={loading || saving || disabled}
           aria-label={t`Redo`}
         >
           <RedoIcon className="size-5 rtl:scale-x-[-1]" strokeWidth={1.5} />

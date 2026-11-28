@@ -27,6 +27,7 @@ import { estimateHistoryBudget } from "@/services/llm/memoryContext";
 import {
   clearStoryMemory,
   editMemoryChapter,
+  hasUnsummarizedEarlierGap,
   planMemoryCompaction,
   redoMemoryChapter,
   stopStoryMemoryJob,
@@ -249,9 +250,10 @@ export function StoryMemorySection() {
 
   const activeChapterCount = useActiveMemoryChapterCount(narrating);
 
-  const hasEarlierUnsummarized =
-    (memoryChapters.length > 0 && memoryChapters[0].startIndex > 0) ||
-    (memoryChapters.length === 0 && oldestLoadedIndex > 0);
+  const hasEarlierUnsummarized = hasUnsummarizedEarlierGap(
+    memoryChapters,
+    oldestLoadedIndex,
+  );
 
   const handleSummarizeNow = async () => {
     try {

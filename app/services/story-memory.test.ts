@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   wakeSyncBackground: vi.fn(),
   toastError: vi.fn(),
   historyBudget: 1000,
+  chunkInputBudget: 12_000,
 }));
 
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError } }));
@@ -49,7 +50,7 @@ vi.mock("@/services/llm/memoryGenerator", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/llm/memoryGenerator")>()),
   generateChapterSummary: mocks.generateChapterSummary,
   foldChaptersSummary: mocks.foldChaptersSummary,
-  memoryChunkInputBudget: () => 12_000,
+  memoryChunkInputBudget: () => mocks.chunkInputBudget,
 }));
 
 const { countLogVerbatimTokens } = await import(
@@ -59,12 +60,16 @@ const { useTaleStore } = await import("@/store/useTaleStore");
 const { usePlayActivityStore } = await import("@/store/usePlayActivityStore");
 const {
   cancelStoryMemory,
+  findUnsummarizedEarlierGaps,
+  hasUnsummarizedEarlierGap,
+  isStoryMemoryBackfilling,
   MIN_VERBATIM_BLOCKS,
   planEarlierChunks,
   planMemoryCompaction,
   planMemoryFold,
   scheduleStoryMemory,
   shouldOfferCatchUpBanner,
+  stopStoryMemoryJob,
   summarizeEarlier,
   useStoryMemoryStatusStore,
 } = await import("./story-memory");
@@ -197,6 +202,55 @@ describe("planning story memory", () => {
     );
   });
 
+  it("never folds across an unsummarized gap between chapters", () => {
+    const longProse =
+      "Nadia sorted damp boxes behind the poetry shelf. ".repeat(14);
+    const chapters: IndexedMemoryChapter[] = [
+      {
+        endEntryId: "g0",
+        endIndex: 1,
+        fromId: "p0",
+        startIndex: 0,
+        text: `Part 0: ${longProse}`,
+      },
+      {
+        endEntryId: "g1",
+        endIndex: 3,
+        fromId: "p1",
+        startIndex: 2,
+        text: `Part 1: ${longProse}`,
+      },
+      {
+        endEntryId: "g10",
+        endIndex: 21,
+        fromId: "p10",
+        startIndex: 20,
+        text: `Part 2: ${longProse}`,
+      },
+      {
+        endEntryId: "g11",
+        endIndex: 23,
+        fromId: "p11",
+        startIndex: 22,
+        text: `Part 3: ${longProse}`,
+      },
+      {
+        endEntryId: "g12",
+        endIndex: 25,
+        fromId: "p12",
+        startIndex: 24,
+        text: `Part 4: ${longProse}`,
+      },
+    ];
+
+    const fold = planMemoryFold(chapters, 1000);
+    expect(fold).not.toBeNull();
+    expect(fold!.chapters.map((chapter) => chapter.endEntryId)).toEqual([
+      "g0",
+      "g1",
+    ]);
+  });
+
   it("chunks earlier backlog cleanly and detects when to offer the catch-up banner", () => {
     const log = turns(12, 30);
     const chunks = planEarlierChunks(log, 0, 260);
@@ -240,6 +294,7 @@ describe("planning story memory", () => {
 describe("running story memory jobs", () => {
   beforeEach(() => {
     mocks.historyBudget = 800;
+    mocks.chunkInputBudget = 12_000;
     useTaleStore.setState({
       id: "tale-1",
       log: turns(20, 40),
@@ -363,6 +418,116 @@ describe("running story memory jobs", () => {
     expect(ok).toBe(true);
     expect(useTaleStore.getState().memoryChapters.length).toBeGreaterThan(0);
     expect(useTaleStore.getState().memoryChapters[0].fromId).toBe("p0");
+  });
+
+  it("resumes earlier backfill cleanly after stopping partway without leaving a gap", async () => {
+    const full = turns(16, 30);
+    mocks.chunkInputBudget = 240;
+    useTaleStore.setState({
+      id: "tale-1",
+      log: full.slice(24),
+      memoryChapters: [],
+      oldestLoadedIndex: 24,
+      totalLogCount: full.length,
+    });
+    mocks.getLogEntries.mockImplementation(
+      async (_id: string, start: number, limit: number) =>
+        full.slice(start, start + limit),
+    );
+
+    let call = 0;
+    let sawBackfillingStatus = false;
+    mocks.generateChapterSummary.mockImplementation(async () => {
+      call += 1;
+      if (isStoryMemoryBackfilling("tale-1")) sawBackfillingStatus = true;
+      if (call === 2) {
+        stopStoryMemoryJob();
+        throw new DOMException("Aborted", "AbortError");
+      }
+      return `Chunk ${call} summary.`;
+    });
+
+    const firstPass = await summarizeEarlier("tale-1");
+    expect(firstPass).toBe(true);
+    expect(sawBackfillingStatus).toBe(true);
+    expect(isStoryMemoryBackfilling("tale-1")).toBe(false);
+
+    const afterStop = useTaleStore.getState().memoryChapters;
+    expect(afterStop).toHaveLength(1);
+    expect(afterStop[0].startIndex).toBe(0);
+    expect(afterStop[0].endIndex).toBeLessThan(23);
+    expect(hasUnsummarizedEarlierGap(afterStop, 24)).toBe(true);
+    expect(
+      shouldOfferCatchUpBanner({
+        taleId: "tale-1",
+        log: full.slice(24),
+        oldestLoadedIndex: 24,
+        memoryChapters: afterStop,
+        storyMemory: true,
+        helperConfigured: true,
+        historyBudget: 800,
+      }),
+    ).toBe(true);
+
+    mocks.generateChapterSummary.mockImplementation(async () => {
+      call += 1;
+      return `Resumed chunk ${call} summary.`;
+    });
+    const resumed = await summarizeEarlier("tale-1");
+    expect(resumed).toBe(true);
+
+    const finished = useTaleStore.getState().memoryChapters;
+    expect(hasUnsummarizedEarlierGap(finished, 24)).toBe(false);
+    expect(finished[0].endEntryId).toBe(afterStop[0].endEntryId);
+    for (let i = 0; i < finished.length - 1; i += 1) {
+      expect(finished[i].endIndex + 1).toBe(finished[i + 1].startIndex);
+    }
+  });
+
+  it("fills a middle gap between chapters when summarizeEarlier runs", async () => {
+    const full = turns(14, 25);
+    const existing: IndexedMemoryChapter[] = [
+      {
+        endEntryId: full[5].id,
+        endIndex: 5,
+        fromId: full[0].id,
+        startIndex: 0,
+        text: "Opening summary.",
+      },
+      {
+        endEntryId: full[21].id,
+        endIndex: 21,
+        fromId: full[18].id,
+        startIndex: 18,
+        text: "Later summary.",
+      },
+    ];
+    useTaleStore.setState({
+      id: "tale-1",
+      log: full.slice(18),
+      memoryChapters: existing,
+      oldestLoadedIndex: 18,
+      totalLogCount: full.length,
+    });
+    expect(findUnsummarizedEarlierGaps(existing, 18)).toEqual([
+      { startIndex: 6, endExclusive: 18 },
+    ]);
+    mocks.getLogEntries.mockImplementation(
+      async (_id: string, start: number, limit: number) =>
+        full.slice(start, start + limit),
+    );
+    mocks.generateChapterSummary.mockResolvedValue("Middle gap summary.");
+
+    const ok = await summarizeEarlier("tale-1");
+    expect(ok).toBe(true);
+    const chapters = useTaleStore.getState().memoryChapters;
+    expect(chapters).toHaveLength(3);
+    expect(chapters.map((c) => [c.startIndex, c.endIndex])).toEqual([
+      [0, 5],
+      [6, 17],
+      [18, 21],
+    ]);
+    expect(hasUnsummarizedEarlierGap(chapters, 18)).toBe(false);
   });
 
   it("does not auto-redo a stale folded Earlier chapter in the background", async () => {

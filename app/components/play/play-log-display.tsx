@@ -21,6 +21,7 @@ interface PlayLogDisplayProps {
   blocks: LogBlock[];
   loadingOlder: boolean;
   isStreaming: boolean;
+  editDisabled?: boolean;
   currentlyEditingLogId: string | null;
   setCurrentlyEditingLogId: (id: string | null) => void;
   updateLogEntry: (id: string, updates: Partial<LogEntry>) => void;
@@ -37,6 +38,7 @@ export function PlayLogDisplay({
   blocks,
   loadingOlder,
   isStreaming,
+  editDisabled = false,
   currentlyEditingLogId,
   setCurrentlyEditingLogId,
   updateLogEntry,
@@ -44,6 +46,7 @@ export function PlayLogDisplay({
   onViewportScroll,
   narration,
 }: PlayLogDisplayProps) {
+  const disableEdits = isStreaming || editDisabled;
   const { t } = useLingui();
   const fontSize = useSettingsStore((state) => state.fontSize);
   const highlightLatestSection = useSettingsStore(
@@ -178,7 +181,7 @@ export function PlayLogDisplay({
                           editPoint={editPoint}
                           onEditCommit={commitEdit}
                           onEditCancel={cancelEdit}
-                          editDisabled={isStreaming}
+                          editDisabled={disableEdits}
                           highlightedEntryId={
                             highlightLatestSection
                               ? (latestGmEntryId ?? undefined)
@@ -196,29 +199,29 @@ export function PlayLogDisplay({
                             <div
                               key={entry.id}
                               data-log-entry-id={entry.id}
-                              className={`rounded-xs ${!isEditing && !isStreaming ? "cursor-pointer hover:bg-accent/20" : ""}`}
+                              className={`rounded-xs ${!isEditing && !disableEdits ? "cursor-pointer hover:bg-accent/20" : ""}`}
                               role={
-                                !isEditing && !isStreaming
+                                !isEditing && !disableEdits
                                   ? "button"
                                   : undefined
                               }
                               tabIndex={
-                                !isEditing && !isStreaming ? 0 : undefined
+                                !isEditing && !disableEdits ? 0 : undefined
                               }
                               aria-label={
-                                !isEditing && !isStreaming
+                                !isEditing && !disableEdits
                                   ? t`Edit entry`
                                   : undefined
                               }
                               onClick={
-                                !isEditing && !isStreaming
+                                !isEditing && !disableEdits
                                   ? () => startEditing(entry.id)
                                   : undefined
                               }
                               onKeyDown={(event) => {
                                 if (
                                   isEditing ||
-                                  isStreaming ||
+                                  disableEdits ||
                                   event.target !== event.currentTarget
                                 )
                                   return;

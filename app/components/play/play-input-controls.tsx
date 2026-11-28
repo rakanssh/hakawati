@@ -44,6 +44,7 @@ interface PlayInputControlsProps {
   onStop?: () => void;
   loading: boolean;
   saving: boolean;
+  locked?: boolean;
   onContinue: () => void;
   onRetry: () => void;
   onUndo: () => void;
@@ -92,6 +93,7 @@ export function PlayInputControls({
   onStop,
   loading,
   saving,
+  locked = false,
   onContinue,
   onRetry,
   onUndo,
@@ -128,6 +130,7 @@ export function PlayInputControls({
     handleStop: onStop,
     loading,
     saving,
+    disabled: locked,
   });
 
   // The open tab joins the input box; on phones the others shrink to icons.
@@ -258,7 +261,7 @@ export function PlayInputControls({
       onKeyDown={(e) => {
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          if (loading || saving) return;
+          if (loading || saving || locked) return;
           onSubmit();
         }
       }}
@@ -283,7 +286,7 @@ export function PlayInputControls({
       onClick={
         canStopGeneration ? onStop : continuesStory ? onContinue : onSubmit
       }
-      disabled={saving || (loading && !canStopGeneration)}
+      disabled={saving || locked || (loading && !canStopGeneration)}
       size="icon"
       data-composer-send=""
       className={cn(
@@ -328,6 +331,7 @@ export function PlayInputControls({
           handleUndo={onUndo}
           loading={loading}
           saving={saving}
+          disabled={locked}
           showLabel={!isMobilePlatform}
           className={buttonClass}
         />
@@ -335,6 +339,7 @@ export function PlayInputControls({
           handleRetry={onRetry}
           loading={loading}
           saving={saving}
+          disabled={locked}
           showLabel={!isMobilePlatform}
           className={buttonClass}
         />
@@ -342,6 +347,7 @@ export function PlayInputControls({
           handleRedo={onRedo}
           loading={loading}
           saving={saving}
+          disabled={locked}
           showLabel={!isMobilePlatform}
           className={buttonClass}
         />
