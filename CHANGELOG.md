@@ -11,6 +11,8 @@ and the app shows it in What's New and Updates.
 
 ## [Unreleased]
 
+## [v1.6.0] - 2026-11-29
+
 ### Added
 
 - Automatic Story Compaction: Instead of being dropped, older parts of the tale will now be automatically compacted into a summary, so that the narrator retains old events and facts. You can examine or alter summaries in the Story tab. (Can be disabled in settings)
