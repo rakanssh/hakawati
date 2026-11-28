@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType } from "react";
+import { lazy, memo, Suspense, type ComponentType } from "react";
 import { useTheme } from "@/components/theme-provider";
 import { useThemeScenery } from "@/hooks/useThemeScenery";
 import type { ThemeId } from "../registry";
@@ -19,7 +19,9 @@ const scenes: Partial<Record<ThemeId, ComponentType<SceneProps>>> = {
 };
 
 /** Draws the active theme's scenery around the play screen. */
-export function ThemeScene({ withSidebar }: SceneProps) {
+export const ThemeScene = memo(function ThemeScene({
+  withSidebar,
+}: SceneProps) {
   const { theme } = useTheme();
   const scenery = useThemeScenery();
   const Scene = scenery === "off" ? undefined : scenes[theme.id];
@@ -30,4 +32,4 @@ export function ThemeScene({ withSidebar }: SceneProps) {
       <Scene key={theme.id} withSidebar={withSidebar} />
     </Suspense>
   );
-}
+});

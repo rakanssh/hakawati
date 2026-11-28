@@ -190,11 +190,14 @@ export interface SettingsStoreType {
   customContinuePrompt?: string;
   customContinueAuthorNote?: string;
   customStoryCardGeneratorPrompt?: string;
+  customStoryMemoryPrompt?: string;
   useCustomGmPrompt: boolean;
   useCustomStorytellerPrompt: boolean;
   useCustomContinuePrompt: boolean;
   useCustomContinueAuthorNote: boolean;
   useCustomStoryCardGeneratorPrompt: boolean;
+  useCustomStoryMemoryPrompt: boolean;
+  storyMemory: boolean;
   thinkingVisibility: ThinkingVisibility;
   autoNarrate: boolean;
   highlightLatestSection: boolean;
@@ -251,6 +254,9 @@ export interface SettingsStoreType {
   setUseCustomContinuePrompt: (use: boolean) => void;
   setUseCustomContinueAuthorNote: (use: boolean) => void;
   setUseCustomStoryCardGeneratorPrompt: (use: boolean) => void;
+  setCustomStoryMemoryPrompt: (prompt: string) => void;
+  setUseCustomStoryMemoryPrompt: (use: boolean) => void;
+  setStoryMemory: (enabled: boolean) => void;
   setThinkingVisibility: (visibility: ThinkingVisibility) => void;
   setAutoNarrate: (autoNarrate: boolean) => void;
   setHighlightLatestSection: (highlight: boolean) => void;
@@ -260,6 +266,7 @@ export interface SettingsStoreType {
   resetContinuePrompt: () => void;
   resetContinueAuthorNote: () => void;
   resetStoryCardGeneratorPrompt: () => void;
+  resetStoryMemoryPrompt: () => void;
   resetAllPromptsToDefault: () => void;
 }
 
@@ -289,11 +296,14 @@ export const useSettingsStore = create<SettingsStoreType>()(
       customContinuePrompt: undefined,
       customContinueAuthorNote: undefined,
       customStoryCardGeneratorPrompt: undefined,
+      customStoryMemoryPrompt: undefined,
       useCustomGmPrompt: false,
       useCustomStorytellerPrompt: false,
       useCustomContinuePrompt: false,
       useCustomContinueAuthorNote: false,
       useCustomStoryCardGeneratorPrompt: false,
+      useCustomStoryMemoryPrompt: false,
+      storyMemory: true,
       thinkingVisibility: "all",
       autoNarrate: false,
       highlightLatestSection: true,
@@ -597,6 +607,11 @@ export const useSettingsStore = create<SettingsStoreType>()(
         set({ useCustomContinueAuthorNote: use }),
       setUseCustomStoryCardGeneratorPrompt: (use: boolean) =>
         set({ useCustomStoryCardGeneratorPrompt: use }),
+      setCustomStoryMemoryPrompt: (prompt: string) =>
+        set({ customStoryMemoryPrompt: prompt }),
+      setUseCustomStoryMemoryPrompt: (use: boolean) =>
+        set({ useCustomStoryMemoryPrompt: use }),
+      setStoryMemory: (storyMemory: boolean) => set({ storyMemory }),
       setThinkingVisibility: (visibility: ThinkingVisibility) =>
         set({ thinkingVisibility: visibility }),
       setAutoNarrate: (autoNarrate: boolean) => set({ autoNarrate }),
@@ -625,6 +640,11 @@ export const useSettingsStore = create<SettingsStoreType>()(
           customStoryCardGeneratorPrompt: undefined,
           useCustomStoryCardGeneratorPrompt: false,
         }),
+      resetStoryMemoryPrompt: () =>
+        set({
+          customStoryMemoryPrompt: undefined,
+          useCustomStoryMemoryPrompt: false,
+        }),
       resetAllPromptsToDefault: () =>
         set({
           customGmPrompt: undefined,
@@ -632,11 +652,13 @@ export const useSettingsStore = create<SettingsStoreType>()(
           customContinuePrompt: undefined,
           customContinueAuthorNote: undefined,
           customStoryCardGeneratorPrompt: undefined,
+          customStoryMemoryPrompt: undefined,
           useCustomGmPrompt: false,
           useCustomStorytellerPrompt: false,
           useCustomContinuePrompt: false,
           useCustomContinueAuthorNote: false,
           useCustomStoryCardGeneratorPrompt: false,
+          useCustomStoryMemoryPrompt: false,
         }),
       resetGenerationSettings: () =>
         set({
@@ -650,6 +672,7 @@ export const useSettingsStore = create<SettingsStoreType>()(
           repetitionPenalty: undefined,
           minP: undefined,
           topA: undefined,
+          storyMemory: true,
         }),
     }),
     {

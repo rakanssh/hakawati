@@ -3,6 +3,7 @@ import { usePersistTale } from "@/hooks/useGameSaves";
 import { showSaveError } from "@/lib/save-errors";
 import { GameMode } from "@/types";
 import { PromptComponentsEditor } from "@/components/prompt-components/PromptComponentsEditor";
+import { StoryMemorySection } from "@/components/play/story-panel/story-memory-section";
 import { TALE_COMPONENT_TYPES } from "@/lib/prompt-components";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
@@ -73,6 +74,8 @@ export default function SettingsTale() {
           onRemove={removeComponent}
         />
       </SetupSection>
+
+      <StoryMemorySection />
     </div>
   );
 }

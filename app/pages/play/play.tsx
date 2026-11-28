@@ -26,6 +26,16 @@ import {
   PlayLogDisplay,
   TtsPlayer,
 } from "@/components/play";
+import { StoryMemoryBanner } from "@/components/play/story-memory-banner";
+import {
+  findEnclosingChapter,
+  isMeaningfulTextChange,
+} from "@/lib/story-memory";
+import {
+  isStoryMemoryBackfilling,
+  scheduleStaleMemoryRedo,
+  useStoryMemoryStatusStore,
+} from "@/services/story-memory";
 import {
   getAutoNarrationItem,
   groupLogEntriesIntoBlocks,
@@ -49,6 +59,11 @@ import { useTtsPlayback } from "@/hooks/useTtsPlayback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ThemeScene } from "@/themes/scenes/theme-scene";
 
+const loadMoreOlderEntries = () => loadOlderLogEntries(50);
+const MOBILE_SIDEBAR_STYLE: CSSProperties = {
+  paddingInlineStart: "env(safe-area-inset-left)",
+};
+
 export default function Play() {
   const { t } = useLingui();
   const {
@@ -70,6 +85,9 @@ export default function Play() {
   const { fontSize, setFontSize } = useSettingsStore();
   const narratorConfig = useSettingsStore((state) => state.modelRoles.narrator);
   const autoNarrate = useSettingsStore((state) => state.autoNarrate);
+  const isBackfillingMemory = useStoryMemoryStatusStore(
+    (state) => state.taleId === taleId && state.activity === "backfilling",
+  );
   const { isMobilePlatform } = useIsMobile();
   const { lastPlayedTaleId } = useLastPlayedStore();
   const { load, loading: isLoadingTale } = useLoadTale();
@@ -100,17 +118,33 @@ export default function Play() {
     executeLlmSend,
   } = usePlaySession();
 
-  const ttsPlayback = useTtsPlayback({
-    taleId,
-    onError: (error) => {
+  const handleTtsError = useCallback(
+    (error: unknown) => {
       const message =
         error instanceof Error
           ? error.message
           : t`Failed to generate narration audio.`;
       toast.error(message);
     },
+    [t],
+  );
+
+  const ttsPlayback = useTtsPlayback({
+    taleId,
+    onError: handleTtsError,
   });
   const enqueueNarration = ttsPlayback.enqueue;
+
+  const infiniteScroll = useMemo(
+    () => ({
+      loadThreshold: 200,
+      debounceMs: 300,
+      hasMore: oldestLoadedIndex > 0,
+      isLoading: isLoadingOlderEntries,
+      onLoadMore: loadMoreOlderEntries,
+    }),
+    [oldestLoadedIndex, isLoadingOlderEntries],
+  );
 
   const {
     stickToBottom,
@@ -121,13 +155,7 @@ export default function Play() {
     loadingOlder,
   } = useStickToBottom({
     threshold: 64,
-    infiniteScroll: {
-      loadThreshold: 200,
-      debounceMs: 300,
-      hasMore: oldestLoadedIndex > 0,
-      isLoading: isLoadingOlderEntries,
-      onLoadMore: () => loadOlderLogEntries(50),
-    },
+    infiniteScroll,
   });
 
   // The phone's top bar tucks away while the reader scrolls on.
@@ -264,14 +292,48 @@ export default function Play() {
   }, [log, loading, narratorConfig, executeLlmSend, isLoadingTale]);
 
   const blocks = useMemo(() => groupLogEntriesIntoBlocks(log), [log]);
+  const narration = useMemo(
+    () => ({
+      activeItemId: ttsPlayback.activeItemId,
+      loadingItemId: ttsPlayback.loadingItemId,
+      onNarrate: ttsPlayback.playNow,
+    }),
+    [ttsPlayback.activeItemId, ttsPlayback.loadingItemId, ttsPlayback.playNow],
+  );
+
+  useEffect(() => {
+    if (isBackfillingMemory) setCurrentlyEditingLogId(null);
+  }, [isBackfillingMemory]);
 
   const commitLogEntryEdit = useCallback(
     (entryId: string, updates: Parameters<typeof updateLogEntry>[1]) => {
+      if (isStoryMemoryBackfilling(taleId)) return;
+      const before = useTaleStore.getState();
+      const editedOffset = before.log.findIndex(
+        (entry) => entry.id === entryId,
+      );
+      const editedEntry =
+        editedOffset >= 0 ? before.log[editedOffset] : undefined;
+      const markedChapter =
+        editedEntry &&
+        isMeaningfulTextChange(editedEntry.text, updates.text) &&
+        !("memory" in updates)
+          ? findEnclosingChapter(
+              before.memoryChapters,
+              before.oldestLoadedIndex + editedOffset,
+            )
+          : undefined;
       updateLogEntry(entryId, updates);
-      void editEntry(taleId, entryId, updates).catch((error) => {
-        console.error("Failed to save edited log entry:", error);
-        showSaveError();
-      });
+      void editEntry(taleId, entryId, updates)
+        .then(() => {
+          if (markedChapter && !markedChapter.folded) {
+            scheduleStaleMemoryRedo(taleId);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to save edited log entry:", error);
+          showSaveError();
+        });
     },
     [editEntry, taleId, updateLogEntry],
   );
@@ -322,31 +384,32 @@ export default function Play() {
             blocks={blocks}
             loadingOlder={loadingOlder}
             isStreaming={loading}
+            editDisabled={isBackfillingMemory}
             currentlyEditingLogId={currentlyEditingLogId}
             setCurrentlyEditingLogId={setCurrentlyEditingLogId}
             updateLogEntry={commitLogEntryEdit}
             viewportRef={viewportRef}
             onViewportScroll={handleViewportScroll}
-            narration={{
-              activeItemId: ttsPlayback.activeItemId,
-              loadingItemId: ttsPlayback.loadingItemId,
-              onNarrate: ttsPlayback.playNow,
-            }}
+            narration={narration}
           />
-          <PlayInputControls
-            action={action}
-            setAction={setAction}
-            input={input}
-            setInput={setInput}
-            onSubmit={handleSubmit}
-            onStop={handleStop}
-            loading={loading}
-            saving={saving}
-            onContinue={handleContinue}
-            onRetry={handleRetry}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-          />
+          <div className="flex flex-col">
+            <StoryMemoryBanner isStreaming={loading} />
+            <PlayInputControls
+              action={action}
+              setAction={setAction}
+              input={input}
+              setInput={setInput}
+              onSubmit={handleSubmit}
+              onStop={handleStop}
+              loading={loading}
+              saving={saving}
+              locked={isBackfillingMemory}
+              onContinue={handleContinue}
+              onRetry={handleRetry}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+            />
+          </div>
         </div>
         <TtsPlayer
           visible={ttsPlayback.isVisible}
@@ -408,11 +471,7 @@ export default function Play() {
           }
         >
           <AppSidebar
-            style={
-              isMobilePlatform
-                ? { paddingInlineStart: "env(safe-area-inset-left)" }
-                : undefined
-            }
+            style={isMobilePlatform ? MOBILE_SIDEBAR_STYLE : undefined}
           />
           <SidebarInset
             className={cn(

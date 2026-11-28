@@ -30,6 +30,13 @@ export enum LogEntryRole {
   GM = "gm",
 }
 
+export type StoryMemoryChapter = {
+  fromId: string;
+  text: string;
+  stale?: boolean;
+  folded?: boolean;
+};
+
 export type LogEntry = {
   id: string;
   role: LogEntryRole;
@@ -44,4 +51,6 @@ export type LogEntry = {
   isStoryInput?: boolean;
   /** Why the reply failed, or `true` without a reason. Older saves may hold `{}`. */
   error?: unknown;
+  /** Prose summary of the story stretch ending at this passage (inclusive). */
+  memory?: StoryMemoryChapter;
 };

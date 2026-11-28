@@ -16,11 +16,15 @@ vi.mock("@lingui/react/macro", () => ({
   }),
 }));
 
-function renderBlock(entries: LogEntry[]) {
+function renderBlock(
+  entries: LogEntry[],
+  props: Partial<Parameters<typeof LogBlockBubble>[0]> = {},
+) {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(
     <LogBlockBubble
       block={{ role: LogEntryRole.GM, chainId: "chain-1", entries }}
+      {...props}
     />,
   );
   return container;

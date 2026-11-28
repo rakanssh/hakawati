@@ -1,15 +1,19 @@
 import { nanoid } from "nanoid";
 import { normalizePromptComponents } from "@/lib/prompt-components";
+import { cleanMemoryText, readMemory } from "@/lib/story-memory";
 import { normalizeStoryCard } from "@/lib/story-card-utils";
 import { createTaleSessionState } from "@/lib/tale-storage";
 import {
+  applyStoryMemoryWrites,
   deleteLogEntries,
   findLogEntries,
   getLogEntries,
+  getStoryMemoryChapters,
   getTalePlayLoad,
   insertLogEntries,
   updateLogEntry,
 } from "@/repositories/tale.repository";
+import { scheduleStaleMemoryRedo } from "@/services/story-memory";
 import { wakeSyncBackground } from "@/services/sync-wakeup";
 import {
   persistCurrentTale,
@@ -117,6 +121,16 @@ async function passageAt(taleId: string, index: number) {
 
 const clearedRedo = () => createTaleSessionState({ undoStack: [] });
 
+async function syncLoadedMemoryChapters(taleId: string) {
+  if (!isLoaded(taleId)) return;
+  const chapters = await getStoryMemoryChapters(taleId);
+  if (!isLoaded(taleId)) return;
+  useTaleStore.getState().setMemoryChapters(chapters);
+  if (chapters.some((chapter) => chapter.stale && !chapter.folded)) {
+    scheduleStaleMemoryRedo(taleId);
+  }
+}
+
 export async function rewritePassage(
   taleId: string,
   id: string,
@@ -125,9 +139,66 @@ export async function rewritePassage(
   const found = await readPassage(taleId, id);
   if (!found) throw new Error(`No passage has id ${id}.`);
   await updateLogEntry(taleId, id, { text });
-  if (isLoaded(taleId)) useTaleStore.getState().updateLogEntry(id, { text });
+  if (isLoaded(taleId)) {
+    useTaleStore.getState().updateLogEntry(id, { text });
+    await syncLoadedMemoryChapters(taleId);
+  }
   wakeSyncBackground();
-  return { taleId, kind: "passage", id, before: found.entry.text, after: text };
+  return {
+    taleId,
+    kind: "passage",
+    id,
+    before: found.entry.text,
+    after: text,
+  };
+}
+
+export async function updateMemoryChapter(
+  taleId: string,
+  id: string,
+  rawText: string,
+): Promise<TaleChange | null> {
+  const text = cleanMemoryText(rawText);
+  if (!text) throw new Error("Story memory text cannot be empty.");
+  const chapters = await getStoryMemoryChapters(taleId);
+  const existing = chapters.find((chapter) => chapter.endEntryId === id);
+  if (!existing) throw new Error(`No story memory chapter has id ${id}.`);
+  const before = {
+    fromId: existing.fromId,
+    text: existing.text,
+    ...(existing.stale ? { stale: true } : {}),
+    ...(existing.folded ? { folded: true } : {}),
+  };
+  const after = {
+    fromId: existing.fromId,
+    text,
+    ...(existing.folded ? { folded: true } : {}),
+  };
+  if (before.text === after.text && !before.stale) return null;
+  const write = { entryId: id, expected: before, next: after };
+  const applied = await applyStoryMemoryWrites(taleId, [write], {
+    indexRange: [existing.endIndex, existing.endIndex],
+  });
+  if (applied.length === 0) {
+    throw new Error(
+      `Story memory chapter ${id} changed before it could be saved.`,
+    );
+  }
+  if (isLoaded(taleId)) {
+    useTaleStore
+      .getState()
+      .applyMemoryWrites(
+        [write],
+        new Map([
+          [
+            id,
+            { startIndex: existing.startIndex, endIndex: existing.endIndex },
+          ],
+        ]),
+      );
+  }
+  wakeSyncBackground();
+  return { taleId, kind: "memory", id, before, after };
 }
 
 export interface NewPassage {
@@ -195,7 +266,10 @@ export async function insertPassages(
   if (afterId !== null && !(await readPassage(taleId, afterId)))
     throw new Error(`No passage has id ${afterId}.`);
   await insertLogEntries(taleId, afterId, entries, clearedRedo());
-  if (isLoaded(taleId)) insertIntoLoadedLog(afterId, entries);
+  if (isLoaded(taleId)) {
+    insertIntoLoadedLog(afterId, entries);
+    await syncLoadedMemoryChapters(taleId);
+  }
   wakeSyncBackground();
   return { taleId, kind: "insert", afterId, entries };
 }
@@ -228,7 +302,10 @@ export async function deletePassages(
     });
   }
   await deleteLogEntries(taleId, unique, clearedRedo());
-  if (isLoaded(taleId)) removeFromLoadedLog(new Set(unique));
+  if (isLoaded(taleId)) {
+    removeFromLoadedLog(new Set(unique));
+    await syncLoadedMemoryChapters(taleId);
+  }
   wakeSyncBackground();
   return changes;
 }
@@ -239,10 +316,31 @@ async function revertLogChange(change: TaleChange): Promise<boolean> {
     const found = await readPassage(taleId, change.id);
     if (!found || found.entry.text !== change.after) return false;
     await updateLogEntry(taleId, change.id, { text: change.before });
-    if (isLoaded(taleId))
+    if (isLoaded(taleId)) {
       useTaleStore
         .getState()
         .updateLogEntry(change.id, { text: change.before });
+      await syncLoadedMemoryChapters(taleId);
+    }
+    return true;
+  }
+  if (change.kind === "memory") {
+    const found = await readPassage(taleId, change.id);
+    const current = found ? readMemory(found.entry) : undefined;
+    if (!found || !current || current.text !== change.after.text) return false;
+    const write = {
+      entryId: change.id,
+      expected: current,
+      next: change.before,
+    };
+    const applied = await applyStoryMemoryWrites(taleId, [write], {
+      indexRange: [found.index, found.index],
+    });
+    if (applied.length === 0) return false;
+    if (isLoaded(taleId)) {
+      await syncLoadedMemoryChapters(taleId);
+      useTaleStore.getState().applyMemoryWrites([write]);
+    }
     return true;
   }
   if (change.kind === "insert") {
@@ -255,7 +353,10 @@ async function revertLogChange(change: TaleChange): Promise<boolean> {
     )
       return false;
     await deleteLogEntries(taleId, ids, clearedRedo());
-    if (isLoaded(taleId)) removeFromLoadedLog(new Set(ids));
+    if (isLoaded(taleId)) {
+      removeFromLoadedLog(new Set(ids));
+      await syncLoadedMemoryChapters(taleId);
+    }
     return true;
   }
   if (change.kind === "delete") {
@@ -274,7 +375,10 @@ async function revertLogChange(change: TaleChange): Promise<boolean> {
     } else if (!change.previousId) afterId = null;
     if (afterId === undefined) return false;
     await insertLogEntries(taleId, afterId, change.entries, clearedRedo());
-    if (isLoaded(taleId)) insertIntoLoadedLog(afterId, change.entries);
+    if (isLoaded(taleId)) {
+      insertIntoLoadedLog(afterId, change.entries);
+      await syncLoadedMemoryChapters(taleId);
+    }
     return true;
   }
   return false;

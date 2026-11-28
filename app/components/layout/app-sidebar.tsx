@@ -3,7 +3,9 @@ import * as React from "react";
 import { Sidebar, SidebarContent } from "@/components/ui/sidebar";
 import { InventoryCard, StatsCard } from "@/components/sidebar";
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+export const AppSidebar = React.memo(function AppSidebar({
+  ...props
+}: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar
       variant="inset"
@@ -16,4 +18,4 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarContent>
     </Sidebar>
   );
-}
+});

@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 import { SettingsButton } from "./settings";
+import { ContextUsageMeter } from "@/components/play/context-usage-meter";
 import { StoryPanelButton } from "@/components/play/story-panel/story-panel-button";
 import { useTaleStore } from "@/store/useTaleStore";
 
@@ -60,6 +61,12 @@ export function MobilePlayHeader({ hidden = false }: MobilePlayHeaderProps) {
           </span>
         )}
       </div>
+      <ContextUsageMeter
+        side="bottom"
+        align="end"
+        ringSize={18}
+        className="pointer-events-auto h-8 w-8 shrink-0 rounded-xs bg-input/75 text-foreground"
+      />
       <SettingsButton
         variant="default"
         size="sm"

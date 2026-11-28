@@ -29,6 +29,11 @@ import {
 } from "@/types/log.type";
 import { Action, getLogErrorReason } from "@/lib/play-utils";
 import { showSaveError } from "@/lib/save-errors";
+import {
+  cancelStoryMemory,
+  isStoryMemoryBackfilling,
+  scheduleStoryMemory,
+} from "@/services/story-memory";
 
 interface UsePlaySessionOptions {
   onSaveComplete?: () => void;
@@ -360,6 +365,7 @@ export function usePlaySession(
     () => () => {
       sessionRevisionRef.current += 1;
       cancel();
+      cancelStoryMemory();
     },
     [taleId, cancel],
   );
@@ -393,6 +399,7 @@ export function usePlaySession(
       const endNarration =
         tryBeginPlayActivity("narrating", ["assistantWriting"]) ??
         (await claimPlayActivity("narrating", ["assistantWriting"]));
+      let replySaved = false;
       try {
         const isCurrentSession = () =>
           sessionRevisionRef.current === sessionRevision &&
@@ -605,6 +612,11 @@ export function usePlaySession(
           });
           if (result === "cancelled") return null;
           if (result === "missing") return null;
+          replySaved =
+            !sendAborted &&
+            !sendError &&
+            finalGmEntry !== null &&
+            finalGmEntry.error === undefined;
           onSaveComplete?.();
         } catch (error) {
           console.error(
@@ -623,6 +635,7 @@ export function usePlaySession(
         return finalGmEntry;
       } finally {
         endNarration();
+        if (replySaved) scheduleStoryMemory(taleId);
       }
     },
     [
@@ -644,7 +657,7 @@ export function usePlaySession(
   );
 
   const handleContinue = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
     const lastEntry = useTaleStore.getState().log.at(-1);
     if (lastEntry?.role !== LogEntryRole.GM) return;
     const nextText = lastEntry.text + " ";
@@ -668,7 +681,7 @@ export function usePlaySession(
 
   const handleSubmit = useCallback(async () => {
     if (!input.trim()) return;
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
     if (!isModelRoleConfigured(narratorConfig)) {
       toast.error("No narrator model selected. Choose one in Settings.");
       return;
@@ -756,7 +769,7 @@ export function usePlaySession(
   ]);
 
   const handleRetry = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
     randomSeed();
 
     const stateLog = useTaleStore.getState().log;
@@ -801,10 +814,10 @@ export function usePlaySession(
       return;
     }
     console.warn("Cannot retry, log state is not as expected.");
-  }, [loading, saving, executeLlmSend, removeLastLogEntry, randomSeed]);
+  }, [loading, saving, taleId, executeLlmSend, removeLastLogEntry, randomSeed]);
 
   const handleUndo = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
 
     const lastEntry = useTaleStore.getState().log.at(-1);
     if (!lastEntry) return;
@@ -832,7 +845,7 @@ export function usePlaySession(
   }, [loading, saving, taleId, undoToEntryCount]);
 
   const handleRedo = useCallback(() => {
-    if (loading || saving) return;
+    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
 
     const lastUndone = useTaleStore.getState().undoStack.at(-1);
     if (!lastUndone) return;

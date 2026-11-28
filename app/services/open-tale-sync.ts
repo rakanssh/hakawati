@@ -54,6 +54,7 @@ export async function showSavedTale(
     stats: tale.stats,
     inventory: tale.inventory,
     log: tale.log,
+    memoryChapters: tale.memoryChapters,
     undoStack: tale.undoStack,
     totalLogCount: tale.totalLogCount,
     oldestLoadedIndex: tale.oldestLoadedIndex,

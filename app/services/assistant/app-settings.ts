@@ -7,6 +7,7 @@ import {
   CONTINUE_SYSTEM_PROMPT,
   GM_SYSTEM_PROMPT,
   STORY_CARD_GENERATOR_PROMPT,
+  STORY_MEMORY_PROMPT,
   STORY_TELLER_SYSTEM_PROMPT,
 } from "@/prompts";
 import { setAppLanguage } from "@/services/language";
@@ -120,7 +121,8 @@ type PromptKey =
   | "Gm"
   | "Continue"
   | "ContinueAuthorNote"
-  | "StoryCardGenerator";
+  | "StoryCardGenerator"
+  | "StoryMemory";
 
 const PROMPT_FIELDS: Record<
   PromptKey,
@@ -150,6 +152,11 @@ const PROMPT_FIELDS: Record<
     text: "customStoryCardGeneratorPrompt",
     use: "useCustomStoryCardGeneratorPrompt",
     builtIn: STORY_CARD_GENERATOR_PROMPT,
+  },
+  StoryMemory: {
+    text: "customStoryMemoryPrompt",
+    use: "useCustomStoryMemoryPrompt",
+    builtIn: STORY_MEMORY_PROMPT,
   },
 };
 
@@ -351,6 +358,15 @@ export const APP_SETTINGS: Record<string, SettingEntry> = {
           })(input),
     accepts: { min: 1, default: 2048 },
   },
+  storyMemory: {
+    label: msg`Story compaction`,
+    tab: "generation",
+    read: () => settings().storyMemory,
+    apply: (value) => settings().setStoryMemory(value as boolean),
+    parse: (input) => (input === null ? true : boolean("storyMemory")(input)),
+    accepts:
+      "true or false: summarize older stretches of the story once they no longer fit the context window",
+  },
   temperature: sampling("temperature", msg`Temperature`, 0, 2),
   topP: sampling("topP", msg`Top P`, 0, 1),
   topK: sampling("topK", msg`Top K`, 1, 1000, true),
@@ -380,6 +396,7 @@ export const APP_SETTINGS: Record<string, SettingEntry> = {
   continuePrompt: prompt("Continue", msg`Continue`),
   continueAuthorNote: prompt("ContinueAuthorNote", msg`Continue author note`),
   storyCardPrompt: prompt("StoryCardGenerator", msg`Story card generator`),
+  storyMemoryPrompt: prompt("StoryMemory", msg`Story compaction`),
 };
 
 export const SETTING_KEYS = Object.keys(APP_SETTINGS);

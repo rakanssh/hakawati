@@ -1,7 +1,7 @@
 import type { PromptComponentType, Scenario, StoryCard } from "./context.type";
 import type { ModelRole, ModelRoleAssignment } from "./api.type";
 import type { Item } from "./item.type";
-import type { LogEntry } from "./log.type";
+import type { LogEntry, StoryMemoryChapter } from "./log.type";
 import type { Stat } from "./stats.type";
 
 export type TaleField = "name" | "description" | "gameMode";
@@ -22,7 +22,18 @@ export type TaleChange = { taleId: string; undone?: boolean } & (
     }
   | { kind: "stat"; before: Stat | null; after: Stat | null }
   | { kind: "item"; id: string; before: Item | null; after: Item | null }
-  | { kind: "passage"; id: string; before: string; after: string }
+  | {
+      kind: "passage";
+      id: string;
+      before: string;
+      after: string;
+    }
+  | {
+      kind: "memory";
+      id: string;
+      before: StoryMemoryChapter;
+      after: StoryMemoryChapter;
+    }
   | { kind: "insert"; afterId: string | null; entries: LogEntry[] }
   | {
       kind: "delete";

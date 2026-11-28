@@ -134,9 +134,39 @@ function assistant(request: ChatRequest): Response {
   return sse(deltas, "tool_calls");
 }
 
+const MEMORY_MARKER = "Passages to summarize:";
+const FOLD_MARKER = "Earlier summaries to condense:";
+
+function storyMemorySummary(request: ChatRequest): Response {
+  const user = textOf(request.messages?.at(-1));
+  if (user.includes(FOLD_MARKER)) {
+    return reply(
+      request,
+      "Earlier in the story, the traveler investigated the lantern-lit doorway and followed the folded notes deeper into the house.",
+    );
+  }
+  const snippet = user
+    .split(MEMORY_MARKER)[1]
+    ?.replace(/\[(Player|Story)\]\s*/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
+  return reply(
+    request,
+    snippet
+      ? `Scripted summary: ${snippet}`
+      : "Scripted summary of the earlier stretch.",
+  );
+}
+
 export function scriptedChatCompletion(request: ChatRequest): Response {
   const isAssistant = request.tools?.some(
     (tool) => tool.function?.name === "list_library",
   );
-  return isAssistant ? assistant(request) : reply(request, NARRATION);
+  if (isAssistant) return assistant(request);
+  const user = textOf(request.messages?.at(-1));
+  if (user.includes(MEMORY_MARKER) || user.includes(FOLD_MARKER)) {
+    return storyMemorySummary(request);
+  }
+  return reply(request, NARRATION);
 }

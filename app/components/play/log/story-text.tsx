@@ -1,3 +1,4 @@
+import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Element, Root, Text } from "hast";
 import { decodeString } from "micromark-util-decode-string";
@@ -195,8 +196,35 @@ function getOnlySegmentId(node?: Element) {
   return ids.size === 1 ? ids.values().next().value : undefined;
 }
 
+function sameSegments(prev?: StorySegment[], next?: StorySegment[]): boolean {
+  if (prev === next) return true;
+  if (!prev || !next || prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i += 1) {
+    if (prev[i].id !== next[i].id || prev[i].text !== next[i].text) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameStoryTextProps(
+  prev: StoryTextProps,
+  next: StoryTextProps,
+): boolean {
+  return (
+    prev.text === next.text &&
+    prev.highlightedSegmentId === next.highlightedSegmentId &&
+    prev.editingSegmentId === next.editingSegmentId &&
+    prev.editPoint === next.editPoint &&
+    prev.onEditSegment === next.onEditSegment &&
+    prev.onCommitEdit === next.onCommitEdit &&
+    prev.onCancelEdit === next.onCancelEdit &&
+    sameSegments(prev.segments, next.segments)
+  );
+}
+
 /** Story formatting; the original Markdown remains the source of truth, including while editing. */
-export function StoryText({
+export const StoryText = memo(function StoryText({
   text = "",
   segments,
   onEditSegment,
@@ -315,4 +343,4 @@ export function StoryText({
     );
   }
   return markup;
-}
+}, sameStoryTextProps);

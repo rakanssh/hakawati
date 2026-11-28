@@ -125,6 +125,8 @@ function useChangeLabel() {
       }
       case "passage":
         return { Icon: PencilLineIcon, label: t`Rewrote a passage` };
+      case "memory":
+        return { Icon: PencilLineIcon, label: t`Updated story compaction` };
       case "insert": {
         const count = change.entries.length;
         return {
@@ -174,6 +176,7 @@ function targetOf(change: AssistantChange): Target | null {
       return change.after ? { tab: "character" } : null;
     case "field":
     case "component":
+    case "memory":
       return { tab: "story" };
   }
 }

@@ -174,6 +174,13 @@ export function LogBlockBubble({
     prevStreamingTextLengthRef.current = nextLength;
   }, [isStreaming, latestStreamingEntry?.text]);
 
+  const editingInBlock = block.entries.some(
+    (entry) => entry.id === editingEntryId,
+  );
+  const highlightedInBlock =
+    !!highlightedEntryId &&
+    block.entries.some((entry) => entry.id === highlightedEntryId);
+
   return (
     <div data-log-block="" className="flex w-full flex-col items-start">
       <div
@@ -188,13 +195,13 @@ export function LogBlockBubble({
         <StoryText
           segments={block.entries}
           onEditSegment={editDisabled || isStreaming ? undefined : onEditStart}
-          highlightedSegmentId={highlightedEntryId}
-          editingSegmentId={
-            block.entries.some((entry) => entry.id === editingEntryId)
-              ? (editingEntryId ?? undefined)
-              : undefined
+          highlightedSegmentId={
+            highlightedInBlock ? highlightedEntryId : undefined
           }
-          editPoint={editPoint}
+          editingSegmentId={
+            editingInBlock ? (editingEntryId ?? undefined) : undefined
+          }
+          editPoint={editingInBlock ? editPoint : undefined}
           onCommitEdit={onEditCommit}
           onCancelEdit={onEditCancel}
         />
