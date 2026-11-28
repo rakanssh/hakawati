@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2Icon } from "lucide-react";
 import { LogEntryBubble, LogBlockBubble } from "@/components/play/log";
@@ -34,7 +34,7 @@ interface PlayLogDisplayProps {
   };
 }
 
-export function PlayLogDisplay({
+export const PlayLogDisplay = memo(function PlayLogDisplay({
   blocks,
   loadingOlder,
   isStreaming,
@@ -59,52 +59,64 @@ export function PlayLogDisplay({
     activeChapterCount > 0
       ? (memoryChapters[activeChapterCount - 1]?.endEntryId ?? null)
       : null;
-  const latestGmEntryId = getLatestGmEntryId(blocks);
+  const latestGmEntryId = useMemo(() => getLatestGmEntryId(blocks), [blocks]);
   const { isMobilePlatform } = useIsMobile();
-  const openStoryMemory = () => {
+  const openStoryMemory = useCallback(() => {
     const panel = useStoryPanelStore.getState();
     panel.setTab("story");
     panel.setOpen(true);
-  };
+  }, []);
   // Remember where the reader pressed, so an edit can put the caret right there.
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const [editPoint, setEditPoint] = useState<{ x: number; y: number } | null>(
     null,
   );
-  const startEditing = (entryId: string) => {
-    setEditPoint(pointerRef.current);
-    setCurrentlyEditingLogId(entryId);
-  };
-  const commitEdit = (entryId: string, text: string) => {
-    updateLogEntry(entryId, { text });
-    setCurrentlyEditingLogId(null);
-  };
-  const cancelEdit = () => setCurrentlyEditingLogId(null);
+  const startEditing = useCallback(
+    (entryId: string) => {
+      setEditPoint(pointerRef.current);
+      setCurrentlyEditingLogId(entryId);
+    },
+    [setCurrentlyEditingLogId],
+  );
+  const commitEdit = useCallback(
+    (entryId: string, text: string) => {
+      updateLogEntry(entryId, { text });
+      setCurrentlyEditingLogId(null);
+    },
+    [setCurrentlyEditingLogId, updateLogEntry],
+  );
+  const cancelEdit = useCallback(
+    () => setCurrentlyEditingLogId(null),
+    [setCurrentlyEditingLogId],
+  );
 
-  const displayBlocks =
-    storyMemory && boundaryEntryId !== null
-      ? blocks.flatMap((block): LogBlock[] => {
-          if (block.role !== LogEntryRole.GM || block.entries.length <= 1) {
-            return [block];
-          }
-          const cut = block.entries.findIndex(
-            (entry) => entry.id === boundaryEntryId,
-          );
-          if (cut < 0 || cut === block.entries.length - 1) return [block];
-          return [
-            {
-              ...block,
-              chainId: undefined,
-              entries: block.entries.slice(0, cut + 1),
-            },
-            {
-              ...block,
-              chainId: undefined,
-              entries: block.entries.slice(cut + 1),
-            },
-          ];
-        })
-      : blocks;
+  const displayBlocks = useMemo(
+    () =>
+      storyMemory && boundaryEntryId !== null
+        ? blocks.flatMap((block): LogBlock[] => {
+            if (block.role !== LogEntryRole.GM || block.entries.length <= 1) {
+              return [block];
+            }
+            const cut = block.entries.findIndex(
+              (entry) => entry.id === boundaryEntryId,
+            );
+            if (cut < 0 || cut === block.entries.length - 1) return [block];
+            return [
+              {
+                ...block,
+                chainId: undefined,
+                entries: block.entries.slice(0, cut + 1),
+              },
+              {
+                ...block,
+                chainId: undefined,
+                entries: block.entries.slice(cut + 1),
+              },
+            ];
+          })
+        : blocks,
+    [blocks, boundaryEntryId, storyMemory],
+  );
 
   return (
     <div
@@ -282,7 +294,7 @@ export function PlayLogDisplay({
                           onClick={openStoryMemory}
                           className="text-xs text-muted-foreground/80 transition-colors hover:text-foreground"
                         >
-                          <Trans>Story memory above</Trans>
+                          <Trans>Compacted above</Trans>
                         </button>
                         <div className="h-px flex-1 bg-border/60" />
                       </div>
@@ -308,4 +320,4 @@ export function PlayLogDisplay({
       </div>
     </div>
   );
-}
+});

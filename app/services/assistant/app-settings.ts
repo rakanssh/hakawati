@@ -359,7 +359,7 @@ export const APP_SETTINGS: Record<string, SettingEntry> = {
     accepts: { min: 1, default: 2048 },
   },
   storyMemory: {
-    label: msg`Story memory`,
+    label: msg`Story compaction`,
     tab: "generation",
     read: () => settings().storyMemory,
     apply: (value) => settings().setStoryMemory(value as boolean),
@@ -396,7 +396,7 @@ export const APP_SETTINGS: Record<string, SettingEntry> = {
   continuePrompt: prompt("Continue", msg`Continue`),
   continueAuthorNote: prompt("ContinueAuthorNote", msg`Continue author note`),
   storyCardPrompt: prompt("StoryCardGenerator", msg`Story card generator`),
-  storyMemoryPrompt: prompt("StoryMemory", msg`Story memory`),
+  storyMemoryPrompt: prompt("StoryMemory", msg`Story compaction`),
 };
 
 export const SETTING_KEYS = Object.keys(APP_SETTINGS);

@@ -21,7 +21,9 @@ import {
 import { toast } from "sonner";
 import { isFailedReplyPlaceholder } from "@/lib/story-memory";
 import { ensureDesiredLogEntriesLoaded, injectMode } from "./contextAssembly";
-import { assembleStoryContext } from "./memoryContext";
+import { useContextUsageStore } from "./contextUsage";
+import { assembleStoryContext, storyMemoryEnabled } from "./memoryContext";
+import { countMessageTokens, countTokens } from "./tokenCounter";
 
 interface BuildMessageParams {
   log: LogEntry[];
@@ -111,31 +113,32 @@ ${inventoryBlock}
     components,
     PromptComponentType.AUTHOR_NOTE,
   );
-  const requiredMeta: ChatMessage[] = [
-    {
-      role: "system",
-      content: aiInstructions,
-    },
-  ];
-  if (gameMode === GameMode.GM) {
-    requiredMeta.push({ role: "system", content: systemPrompt });
-  }
-  if (plot) {
-    requiredMeta.push({ role: "system", content: `**Plot:**\n${plot}` });
-  }
+  const aiInstructionsMsg: ChatMessage = {
+    role: "system",
+    content: aiInstructions,
+  };
+  const gmPromptMsg: ChatMessage | null =
+    gameMode === GameMode.GM ? { role: "system", content: systemPrompt } : null;
+  const plotMsg: ChatMessage | null = plot
+    ? { role: "system", content: `**Plot:**\n${plot}` }
+    : null;
+  const requiredMeta: ChatMessage[] = [aiInstructionsMsg];
+  if (gmPromptMsg) requiredMeta.push(gmPromptMsg);
+  if (plotMsg) requiredMeta.push(plotMsg);
+
+  const authorNoteMsg: ChatMessage | null = authorNote
+    ? { role: "system", content: `**Author's Note:**\n${authorNote}` }
+    : null;
+  const continueNoteMsg: ChatMessage | null =
+    lastMessage.mode === LogEntryMode.CONTINUE
+      ? {
+          role: "system",
+          content: `**Continue Note:**\n${getActiveContinueAuthorNote()}`,
+        }
+      : null;
   const lateMeta: ChatMessage[] = [];
-  if (authorNote) {
-    lateMeta.push({
-      role: "system",
-      content: `**Author's Note:**\n${authorNote}`,
-    });
-  }
-  if (lastMessage.mode === LogEntryMode.CONTINUE) {
-    lateMeta.push({
-      role: "system",
-      content: `**Continue Note:**\n${getActiveContinueAuthorNote()}`,
-    });
-  }
+  if (authorNoteMsg) lateMeta.push(authorNoteMsg);
+  if (continueNoteMsg) lateMeta.push(continueNoteMsg);
 
   // Only the current turn is supplied separately; earlier repeated commands
   // still belong in the conversation history.
@@ -192,6 +195,63 @@ ${inventoryBlock}
       isNarrator: true,
     },
   );
+
+  const aiInstructionsTokens = countMessageTokens([aiInstructionsMsg]);
+  const gmPromptTokens = gmPromptMsg ? countMessageTokens([gmPromptMsg]) : 0;
+  const plotTokens = plotMsg ? countMessageTokens([plotMsg]) : 0;
+  const authorNoteTokens = authorNoteMsg
+    ? countMessageTokens([authorNoteMsg])
+    : 0;
+  const continueNoteTokens = continueNoteMsg
+    ? countMessageTokens([continueNoteMsg])
+    : 0;
+  const currentTurnTokens = countMessageTokens([userMsg]);
+  const gameStateTokens =
+    gameMode === GameMode.GM
+      ? Math.min(currentTurnTokens, countTokens(gameState))
+      : 0;
+
+  const breakdown = assembled.breakdown;
+  if (breakdown) {
+    useContextUsageStore.getState().recordSnapshot({
+      taleId: taleState.id,
+      sentAt: Date.now(),
+      modelId: model.id,
+      modelName: model.name,
+      gameMode,
+      contextLimit,
+      contextWindow: settings.contextWindow,
+      maxTokens: completionMax,
+      promptBudget,
+      usedTokens: assembled.usedTokens,
+      sections: {
+        instructionsTokens:
+          aiInstructionsTokens +
+          gmPromptTokens +
+          authorNoteTokens +
+          continueNoteTokens,
+        aiInstructionsTokens,
+        gmPromptTokens,
+        authorNoteTokens,
+        continueNoteTokens,
+        plotTokens,
+        storyCardsTokens: breakdown.storyBookTokens,
+        memoryTokens: breakdown.memoryTokens,
+        historyTokens: breakdown.verbatimTokens,
+        currentTurnTokens,
+        gameStateTokens,
+      },
+      includedCards: breakdown.includedCards,
+      includedChapters: breakdown.includedChapters,
+      totalChapterCount: breakdown.totalChapterCount,
+      expandedChapterCount: breakdown.expandedChapterCount,
+      droppedChapterCount: breakdown.droppedChapterCount,
+      verbatimMessageCount: breakdown.verbatimMessageCount,
+      trimmedHistory: breakdown.trimmedHistory,
+      storyMemoryEnabled: storyMemoryEnabled(),
+      messages: assembled.messages,
+    });
+  }
 
   return {
     model: model.id,

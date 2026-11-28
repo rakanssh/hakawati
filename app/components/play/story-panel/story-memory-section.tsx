@@ -151,7 +151,7 @@ function ChapterCard({
             dir="auto"
             rows={5}
             value={draft}
-            aria-label={t`Story memory`}
+            aria-label={t`Story compaction`}
             onChange={(event) => setDraft(event.target.value)}
           />
           <div className="flex justify-end gap-2">
@@ -281,11 +281,11 @@ export function StoryMemorySection() {
   };
 
   return (
-    <SetupSection title={<Trans>Story memory</Trans>}>
+    <SetupSection title={<Trans>Story compaction</Trans>}>
       {!storyMemory ? (
         <div className="flex items-center justify-between gap-2 px-0.5">
           <p className="text-sm text-muted-foreground">
-            <Trans>Story memory is off.</Trans>
+            <Trans>Story compaction is off.</Trans>
           </p>
           <Button
             type="button"
@@ -301,7 +301,7 @@ export function StoryMemorySection() {
           {!helperReady ? (
             <div className="flex items-center justify-between gap-2 px-0.5">
               <p className="text-sm text-muted-foreground">
-                <Trans>Set up the Helper for story memory</Trans>
+                <Trans>Set up the Helper for story compaction</Trans>
               </p>
               <Button
                 type="button"
@@ -342,7 +342,7 @@ export function StoryMemorySection() {
                   size="icon"
                   className="size-8 text-muted-foreground hover:text-destructive"
                   disabled={activeHere}
-                  aria-label={t`Clear story memory`}
+                  aria-label={t`Clear story compaction`}
                   onClick={() => setConfirmClear(true)}
                 >
                   <TrashIcon className="size-4" />
@@ -373,7 +373,7 @@ export function StoryMemorySection() {
           ) : hasEarlierUnsummarized && helperReady ? (
             <div className="flex items-center justify-between gap-2 rounded-xs border border-dashed px-3 py-2">
               <span className="text-xs text-muted-foreground">
-                <Trans>Earlier passages aren&apos;t in memory yet.</Trans>
+                <Trans>Earlier passages aren&apos;t compacted yet.</Trans>
               </span>
               <Button
                 type="button"
@@ -423,7 +423,7 @@ export function StoryMemorySection() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              <Trans>Clear story memory?</Trans>
+              <Trans>Clear story compaction?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>

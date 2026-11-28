@@ -38,6 +38,34 @@ export interface StoryMemoryContextReport {
   activeChapterCount: number;
 }
 
+export interface ContextAssemblyCardBreakdown {
+  id: string;
+  title: string;
+  isPinned: boolean;
+  tokens: number;
+}
+
+export interface ContextAssemblyChapterBreakdown {
+  endEntryId: string;
+  partNumber: number;
+  folded: boolean;
+  stale: boolean;
+  tokens: number;
+}
+
+export interface ContextAssemblyBreakdown {
+  storyBookTokens: number;
+  includedCards: ContextAssemblyCardBreakdown[];
+  memoryTokens: number;
+  includedChapters: ContextAssemblyChapterBreakdown[];
+  totalChapterCount: number;
+  expandedChapterCount: number;
+  droppedChapterCount: number;
+  verbatimTokens: number;
+  verbatimMessageCount: number;
+  trimmedHistory: boolean;
+}
+
 export interface AssembleContextMessagesParams {
   log: LogEntry[];
   storyCards: StoryCard[];
@@ -51,12 +79,14 @@ export interface AssembleContextMessagesParams {
   onRequiredWithPinnedExceeded?: (requiredTokens: number) => void;
   onNoHistoryIncluded?: () => void;
   memory?: StoryMemoryContextOptions;
+  includeBreakdown?: boolean;
 }
 
 export interface AssembleContextMessagesResult {
   messages: ChatMessage[];
   usedTokens: number;
   memory?: StoryMemoryContextReport;
+  breakdown?: ContextAssemblyBreakdown;
 }
 
 export async function ensureDesiredLogEntriesLoaded(
@@ -291,6 +321,17 @@ function selectBaseCards(params: AssembleContextMessagesParams): BaseCards {
   };
 }
 
+function summarizeIncludedCards(
+  cards: readonly StoryCard[],
+): ContextAssemblyCardBreakdown[] {
+  return cards.map((card) => ({
+    id: card.id,
+    title: card.title,
+    isPinned: Boolean(card.isPinned),
+    tokens: countTokens(`${card.title}\n${card.content}`),
+  }));
+}
+
 interface HistoryAssembly extends AssembleContextMessagesResult {
   hitTokenLimit: boolean;
   historyCount: number;
@@ -412,6 +453,9 @@ export function assembleContextMessages(
     messages: chosen.messages,
     usedTokens: chosen.usedTokens,
   };
+  if (params.includeBreakdown && chosen.breakdown) {
+    result.breakdown = chosen.breakdown;
+  }
   if (memory) {
     result.memory = {
       historyBudget,
@@ -426,6 +470,7 @@ export function assembleContextMessages(
 function assembleWholeHistory(
   params: AssembleContextMessagesParams,
   base: BaseCards,
+  expandedFromChapters = 0,
 ): HistoryAssembly {
   const {
     log,
@@ -499,6 +544,22 @@ function assembleWholeHistory(
     verbatimTokensAfterBoundary: totalVerbatimTokens,
     usedMemoryTokens: 0,
     activeChapterCount: 0,
+    ...(params.includeBreakdown
+      ? {
+          breakdown: {
+            storyBookTokens,
+            includedCards: summarizeIncludedCards(includedCards),
+            memoryTokens: 0,
+            includedChapters: [],
+            totalChapterCount: expandedFromChapters,
+            expandedChapterCount: expandedFromChapters,
+            droppedChapterCount: 0,
+            verbatimTokens: historyTokens,
+            verbatimMessageCount: selectedHistory.length,
+            trimmedHistory: hitTokenLimit,
+          },
+        }
+      : {}),
   };
 }
 
@@ -630,7 +691,11 @@ function expandFittingChapters(
     }
 
     if (activeCount === 1) {
-      const whole = assembleWholeHistory(params, selectBaseCards(params));
+      const whole = assembleWholeHistory(
+        params,
+        selectBaseCards(params),
+        chapters.length,
+      );
       if (!whole.hitTokenLimit) {
         return { activeCount: 0, wholeIfAllExpanded: whole };
       }
@@ -804,9 +869,15 @@ function assembleWithMemory(
       content: formatMemoryBlock(selectedChapters),
     });
   }
-  messages.push(...joinVerbatimUnits(selectedVerbatim));
+  const verbatimMessages = joinVerbatimUnits(selectedVerbatim);
+  messages.push(...verbatimMessages);
   messages.push(...lateMeta);
   messages.push(userMessage);
+
+  const chapterPartNumber = new Map<string, number>();
+  options.chapters.forEach((chapter, index) => {
+    chapterPartNumber.set(chapter.endEntryId, index + 1);
+  });
 
   const usedTokens =
     requiredTokens + storyBookTokens + verbatimTokens + memoryTokens;
@@ -820,5 +891,29 @@ function assembleWithMemory(
     verbatimTokensAfterBoundary,
     usedMemoryTokens: memoryTokens,
     activeChapterCount: activeChapters.length,
+    ...(params.includeBreakdown
+      ? {
+          breakdown: {
+            storyBookTokens,
+            includedCards: summarizeIncludedCards(includedCards),
+            memoryTokens,
+            includedChapters: selectedChapters.map((chapter) => ({
+              endEntryId: chapter.endEntryId,
+              partNumber: chapterPartNumber.get(chapter.endEntryId) ?? 1,
+              folded: Boolean(chapter.folded),
+              stale: Boolean(chapter.stale),
+              tokens: countMemoryChapterTokens(chapter.text),
+            })),
+            totalChapterCount: options.chapters.length,
+            expandedChapterCount:
+              options.chapters.length - expanded.activeCount,
+            droppedChapterCount:
+              activeChapters.length - selectedChapters.length,
+            verbatimTokens,
+            verbatimMessageCount: verbatimMessages.length,
+            trimmedHistory: nextVerbatim < verbatimCandidates.length,
+          },
+        }
+      : {}),
   };
 }

@@ -32,6 +32,7 @@ import {
   isMeaningfulTextChange,
 } from "@/lib/story-memory";
 import {
+  isStoryMemoryBackfilling,
   scheduleStaleMemoryRedo,
   useStoryMemoryStatusStore,
 } from "@/services/story-memory";
@@ -57,6 +58,11 @@ import { loadOlderLogEntries } from "@/services/tale-log";
 import { useTtsPlayback } from "@/hooks/useTtsPlayback";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ThemeScene } from "@/themes/scenes/theme-scene";
+
+const loadMoreOlderEntries = () => loadOlderLogEntries(50);
+const MOBILE_SIDEBAR_STYLE: CSSProperties = {
+  paddingInlineStart: "env(safe-area-inset-left)",
+};
 
 export default function Play() {
   const { t } = useLingui();
@@ -112,17 +118,33 @@ export default function Play() {
     executeLlmSend,
   } = usePlaySession();
 
-  const ttsPlayback = useTtsPlayback({
-    taleId,
-    onError: (error) => {
+  const handleTtsError = useCallback(
+    (error: unknown) => {
       const message =
         error instanceof Error
           ? error.message
           : t`Failed to generate narration audio.`;
       toast.error(message);
     },
+    [t],
+  );
+
+  const ttsPlayback = useTtsPlayback({
+    taleId,
+    onError: handleTtsError,
   });
   const enqueueNarration = ttsPlayback.enqueue;
+
+  const infiniteScroll = useMemo(
+    () => ({
+      loadThreshold: 200,
+      debounceMs: 300,
+      hasMore: oldestLoadedIndex > 0,
+      isLoading: isLoadingOlderEntries,
+      onLoadMore: loadMoreOlderEntries,
+    }),
+    [oldestLoadedIndex, isLoadingOlderEntries],
+  );
 
   const {
     stickToBottom,
@@ -133,13 +155,7 @@ export default function Play() {
     loadingOlder,
   } = useStickToBottom({
     threshold: 64,
-    infiniteScroll: {
-      loadThreshold: 200,
-      debounceMs: 300,
-      hasMore: oldestLoadedIndex > 0,
-      isLoading: isLoadingOlderEntries,
-      onLoadMore: () => loadOlderLogEntries(50),
-    },
+    infiniteScroll,
   });
 
   // The phone's top bar tucks away while the reader scrolls on.
@@ -276,9 +292,22 @@ export default function Play() {
   }, [log, loading, narratorConfig, executeLlmSend, isLoadingTale]);
 
   const blocks = useMemo(() => groupLogEntriesIntoBlocks(log), [log]);
+  const narration = useMemo(
+    () => ({
+      activeItemId: ttsPlayback.activeItemId,
+      loadingItemId: ttsPlayback.loadingItemId,
+      onNarrate: ttsPlayback.playNow,
+    }),
+    [ttsPlayback.activeItemId, ttsPlayback.loadingItemId, ttsPlayback.playNow],
+  );
+
+  useEffect(() => {
+    if (isBackfillingMemory) setCurrentlyEditingLogId(null);
+  }, [isBackfillingMemory]);
 
   const commitLogEntryEdit = useCallback(
     (entryId: string, updates: Parameters<typeof updateLogEntry>[1]) => {
+      if (isStoryMemoryBackfilling(taleId)) return;
       const before = useTaleStore.getState();
       const editedOffset = before.log.findIndex(
         (entry) => entry.id === entryId,
@@ -361,11 +390,7 @@ export default function Play() {
             updateLogEntry={commitLogEntryEdit}
             viewportRef={viewportRef}
             onViewportScroll={handleViewportScroll}
-            narration={{
-              activeItemId: ttsPlayback.activeItemId,
-              loadingItemId: ttsPlayback.loadingItemId,
-              onNarrate: ttsPlayback.playNow,
-            }}
+            narration={narration}
           />
           <div className="flex flex-col">
             <StoryMemoryBanner isStreaming={loading} />
@@ -446,11 +471,7 @@ export default function Play() {
           }
         >
           <AppSidebar
-            style={
-              isMobilePlatform
-                ? { paddingInlineStart: "env(safe-area-inset-left)" }
-                : undefined
-            }
+            style={isMobilePlatform ? MOBILE_SIDEBAR_STYLE : undefined}
           />
           <SidebarInset
             className={cn(

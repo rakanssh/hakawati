@@ -13,7 +13,12 @@ and the app shows it in What's New and Updates.
 
 ### Added
 
-- Story memory: once a tale outgrows the context window, the Helper summarizes older stretches into prose so the narrator keeps continuity. Read, edit or redo summaries in the Story tab, or turn Story memory off in AI settings.
+- Automatic Story Compaction: Instead of being dropped, older parts of the tale will now be automatically compacted into a summary, so that the narrator retains old events and facts. You can examine or alter summaries in the Story tab. (Can be disabled in settings)
+- Context usage meter on the play screen showing how the last prompt used the context window, with an expandable breakdown and raw prompt viewer.
+
+### Fixed
+
+- Typing in the play composer no longer lags on long tales.
 
 ## [v1.5.5] - 2026-11-26
 

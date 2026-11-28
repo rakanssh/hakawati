@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Loader2Icon, XIcon } from "lucide-react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { toast } from "sonner";
@@ -16,7 +16,11 @@ import {
 } from "@/store/useSettingsStore";
 import { useTaleStore } from "@/store/useTaleStore";
 
-export function StoryMemoryBanner({ isStreaming }: { isStreaming: boolean }) {
+export const StoryMemoryBanner = memo(function StoryMemoryBanner({
+  isStreaming,
+}: {
+  isStreaming: boolean;
+}) {
   const { t } = useLingui();
   const taleId = useTaleStore((state) => state.id);
   const log = useTaleStore((state) => state.log);
@@ -156,4 +160,4 @@ export function StoryMemoryBanner({ isStreaming }: { isStreaming: boolean }) {
       </div>
     </div>
   );
-}
+});

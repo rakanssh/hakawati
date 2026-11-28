@@ -32,6 +32,7 @@ import {
   SpeechButton,
   useSpeechInput,
 } from "@/components/speech/speech-input";
+import { ContextUsageMeter } from "@/components/play/context-usage-meter";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type Dispatch, type SetStateAction } from "react";
 
@@ -362,6 +363,7 @@ export function PlayInputControls({
         composerControlsLocked && "pointer-events-none opacity-60",
       )}
     >
+      <ContextUsageMeter side="top" align="end" />
       {renderSpeechButton()}
       {renderSubmitButton()}
     </div>

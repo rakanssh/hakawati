@@ -18,16 +18,16 @@ export function StoryMemoryRows() {
   return (
     <>
       <PlainRow>
-        <RowText title={<Trans>Story memory</Trans>} />
+        <RowText title={<Trans>Story compaction</Trans>} />
         <ToggleSwitch
           checked={storyMemory}
           onCheckedChange={setStoryMemory}
-          label={t`Story memory`}
+          label={t`Story compaction`}
         />
       </PlainRow>
       {storyMemory && !helperReady ? (
         <LinkRow
-          title={<Trans>Set up the Helper for story memory</Trans>}
+          title={<Trans>Set up the Helper for story compaction</Trans>}
           onClick={() => openSettings("ai-setup")}
         />
       ) : null}

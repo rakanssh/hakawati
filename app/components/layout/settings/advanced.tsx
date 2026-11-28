@@ -62,7 +62,7 @@ function PromptName({ id }: { id: PromptId }) {
     case "story-cards":
       return <Trans>Story card generator</Trans>;
     case "story-memory":
-      return <Trans>Story memory</Trans>;
+      return <Trans>Story compaction</Trans>;
   }
 }
 

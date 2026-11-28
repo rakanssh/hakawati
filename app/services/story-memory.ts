@@ -544,7 +544,9 @@ function recordBackgroundFailure(taleId: string, error: unknown): void {
   if (count >= FAILURE_LIMIT) {
     pausedTales.add(taleId);
     const reason = error instanceof Error ? error.message : String(error);
-    toast.error(i18n._(msg`Story memory paused for this session: ${reason}`));
+    toast.error(
+      i18n._(msg`Story compaction paused for this session: ${reason}`),
+    );
   }
 }
 

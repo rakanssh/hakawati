@@ -15,6 +15,7 @@ import { SettingsStoreType } from "@/store/useSettingsStore";
 
 // Mock dependencies
 vi.mock("./tokenCounter", () => ({
+  countTokens: vi.fn((text: string) => text.length),
   countMessageTokens: vi.fn((messages) => {
     // Simple mock: count characters in content
     return messages.reduce(

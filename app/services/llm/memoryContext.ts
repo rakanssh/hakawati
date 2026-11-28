@@ -94,10 +94,13 @@ export function assembleStoryContext(
     isNarrator: boolean;
   },
 ): AssembleContextMessagesResult {
-  if (!storyMemoryEnabled()) return assembleContextMessages(params);
+  const effectiveParams: AssembleContextMessagesParams = source.isNarrator
+    ? { ...params, includeBreakdown: true }
+    : params;
+  if (!storyMemoryEnabled()) return assembleContextMessages(effectiveParams);
 
   const result = assembleContextMessages({
-    ...params,
+    ...effectiveParams,
     memory: {
       chapters: source.memoryChapters,
       share: MEMORY_CAP_SHARE,
