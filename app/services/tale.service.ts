@@ -248,6 +248,7 @@ export async function getTaleById(taleId: string) {
     components: normalizePromptComponents(tale.components),
     storyCards: tale.storyCards.map(normalizeStoryCard),
     log: tale.log,
+    memoryChapters: tale.memoryChapters,
     totalLogCount: tale.totalLogCount,
     oldestLoadedIndex: tale.oldestLoadedIndex,
   };

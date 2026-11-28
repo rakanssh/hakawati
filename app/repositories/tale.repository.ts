@@ -19,11 +19,13 @@ import {
 } from "@/lib/tale-storage";
 import { enqueueLocalOperation } from "@/lib/local-write-queue";
 import {
-  canApplyRecap,
-  patchLogEntry,
-  readRecap,
-  type RecapWrite,
-} from "@/lib/recaps";
+  canApplyMemoryWrite,
+  isMeaningfulTextChange,
+  readMemory,
+  toIndexedChapter,
+  type IndexedMemoryChapter,
+  type MemoryWrite,
+} from "@/lib/story-memory";
 import {
   GameMode,
   PromptComponent,
@@ -59,6 +61,7 @@ const LEGACY_JSON_PLACEHOLDER = "[]";
 
 export type TalePlayLoad = Omit<Tale, "log"> & {
   log: LogEntry[];
+  memoryChapters: IndexedMemoryChapter[];
   totalLogCount: number;
   oldestLoadedIndex: number;
 };
@@ -994,9 +997,19 @@ export async function updateLogEntry(
       const row = rows[0];
       if (!row) throw new Error("Tale log entry not found");
 
+      const parsedEntries = parseTurnEntries(row);
+      const editedOffset = parsedEntries.findIndex(
+        (entry) => entry.id === entryId,
+      );
+      const previousEntry =
+        editedOffset >= 0 ? parsedEntries[editedOffset] : undefined;
+      const textChanged =
+        previousEntry !== undefined &&
+        isMeaningfulTextChange(previousEntry.text, patch.text);
+
       const entries = sanitizeTurnEntries(
-        parseTurnEntries(row).map((entry) =>
-          entry.id === entryId ? patchLogEntry(entry, patch) : entry,
+        parsedEntries.map((entry) =>
+          entry.id === entryId ? { ...entry, ...patch } : entry,
         ),
       );
       await db.execute(
@@ -1005,6 +1018,14 @@ export async function updateLogEntry(
          WHERE id = ?`,
         [JSON.stringify(entries), entries.length, now, row.id],
       );
+      if (textChanged && !("memory" in patch) && editedOffset >= 0) {
+        await markEnclosingChapterStaleInTx(
+          db,
+          taleId,
+          row.entry_start_index + editedOffset,
+          now,
+        );
+      }
       await refreshTaleLogSummary(db, taleId);
 
       if (state) {
@@ -1071,7 +1092,7 @@ export async function replaceLogEntryInTurn(
   });
 }
 
-async function selectTurnRowsForRecapWrites(
+async function selectTurnRowsForMemoryWrites(
   db: Database,
   taleId: string,
   entryIds: string[],
@@ -1098,9 +1119,204 @@ async function selectTurnRowsForRecapWrites(
   return [...rows, ...extra.filter((row) => !seen.has(row.id))];
 }
 
-export async function setLogEntryRecaps(
+function applyMemoryToEntry(
+  entry: LogEntry,
+  next: MemoryWrite["next"],
+): LogEntry {
+  if (next === undefined) {
+    const { memory: _omit, ...rest } = entry;
+    return rest;
+  }
+  return { ...entry, memory: next };
+}
+
+async function selectStoryMemoryChapters(
+  db: Database,
   taleId: string,
-  writes: RecapWrite[],
+): Promise<IndexedMemoryChapter[]> {
+  if (!(await hasSplitStorage(db, taleId))) {
+    const rows = await db.select<Array<{ log: string }>>(
+      `SELECT log FROM tales WHERE id = ? LIMIT 1`,
+      [taleId],
+    );
+    const fullLog = parseJsonValue<LogEntry[]>(rows?.[0]?.log) ?? [];
+    const indexById = new Map<string, number>();
+    fullLog.forEach((entry, index) => indexById.set(entry.id, index));
+    const chapters: IndexedMemoryChapter[] = [];
+    for (let index = 0; index < fullLog.length; index += 1) {
+      const memory = readMemory(fullLog[index]);
+      if (!memory) continue;
+      const prev = chapters.at(-1);
+      const resolvedStart = indexById.get(memory.fromId);
+      const startIndex =
+        resolvedStart !== undefined
+          ? Math.min(resolvedStart, index)
+          : prev
+            ? Math.min(prev.endIndex + 1, index)
+            : 0;
+      chapters.push(
+        toIndexedChapter(fullLog[index].id, index, startIndex, memory),
+      );
+    }
+    return chapters;
+  }
+
+  const rows = await db.select<
+    Array<{ entry_index: number; id: string; memory: string | null }>
+  >(
+    `WITH candidate_turns AS MATERIALIZED (
+       SELECT entry_start_index, entries_json
+       FROM tale_turns
+       WHERE tale_id = ?
+         AND instr(entries_json, '"memory"') > 0
+     )
+     SELECT tt.entry_start_index + CAST(entry.key AS INTEGER) AS entry_index,
+            json_extract(entry.value, '$.id') AS id,
+            json_extract(entry.value, '$.memory') AS memory
+     FROM candidate_turns tt, json_each(tt.entries_json) entry
+     WHERE json_type(entry.value, '$.memory') = 'object'
+     ORDER BY entry_index ASC`,
+    [taleId],
+  );
+
+  const parsed = rows.flatMap((row) => {
+    const memory = readMemory({
+      memory: row.memory ? parseJsonValue<unknown>(row.memory) : undefined,
+    });
+    return memory && row.id
+      ? [{ endIndex: Number(row.entry_index), endEntryId: row.id, memory }]
+      : [];
+  });
+  if (parsed.length === 0) return [];
+
+  const fromIds = [...new Set(parsed.map((item) => item.memory.fromId))];
+  const startRows = await db.select<Array<{ entry_index: number; id: string }>>(
+    `SELECT tt.entry_start_index + CAST(entry.key AS INTEGER) AS entry_index,
+            json_extract(entry.value, '$.id') AS id
+     FROM tale_turns tt, json_each(tt.entries_json) entry
+     WHERE tt.tale_id = ?
+       AND json_extract(entry.value, '$.id') IN (SELECT value FROM json_each(?))`,
+    [taleId, JSON.stringify(fromIds)],
+  );
+  const startIndexById = new Map(
+    startRows.map((row) => [row.id, Number(row.entry_index)]),
+  );
+
+  const chapters: IndexedMemoryChapter[] = [];
+  for (const item of parsed) {
+    const prev = chapters.at(-1);
+    const resolvedStart = startIndexById.get(item.memory.fromId);
+    const startIndex =
+      resolvedStart !== undefined
+        ? Math.min(resolvedStart, item.endIndex)
+        : prev
+          ? Math.min(prev.endIndex + 1, item.endIndex)
+          : 0;
+    chapters.push(
+      toIndexedChapter(item.endEntryId, item.endIndex, startIndex, item.memory),
+    );
+  }
+  return chapters;
+}
+
+async function markChapterStaleByIdInTx(
+  db: Database,
+  taleId: string,
+  endEntryId: string,
+  now: number,
+  fromIdOverride?: string,
+): Promise<boolean> {
+  const [row] = await selectTurnRowsForEntryIds(db, taleId, [endEntryId]);
+  if (!row) return false;
+  let changed = false;
+  const entries = parseTurnEntries(row).map((entry) => {
+    if (entry.id !== endEntryId) return entry;
+    const memory = readMemory(entry);
+    if (!memory) return entry;
+    const nextFromId = fromIdOverride ?? memory.fromId;
+    if (memory.stale && nextFromId === memory.fromId) return entry;
+    changed = true;
+    return {
+      ...entry,
+      memory: { ...memory, fromId: nextFromId, stale: true },
+    };
+  });
+  if (!changed) return false;
+  await db.execute(
+    `UPDATE tale_turns SET entries_json = ?, updated_at = ? WHERE id = ?`,
+    [JSON.stringify(sanitizeTurnEntries(entries)), now, row.id],
+  );
+  return true;
+}
+
+async function markEnclosingChapterStaleInTx(
+  db: Database,
+  taleId: string,
+  entryIndex: number,
+  now: number,
+): Promise<string | null> {
+  // Only inspect turns at or after entryIndex so editing near the tail stays O(1).
+  const [candidate] = await db.select<
+    Array<{ entry_index: number; id: string; memory: string | null }>
+  >(
+    `WITH after_turns AS MATERIALIZED (
+       SELECT entry_start_index, entries_json
+       FROM tale_turns
+       WHERE tale_id = ?
+         AND (entry_start_index + entry_count) > ?
+         AND instr(entries_json, '"memory"') > 0
+       ORDER BY entry_start_index ASC
+     )
+     SELECT tt.entry_start_index + CAST(entry.key AS INTEGER) AS entry_index,
+            json_extract(entry.value, '$.id') AS id,
+            json_extract(entry.value, '$.memory') AS memory
+     FROM after_turns tt, json_each(tt.entries_json) entry
+     WHERE (tt.entry_start_index + CAST(entry.key AS INTEGER)) >= ?
+       AND json_type(entry.value, '$.memory') = 'object'
+     ORDER BY entry_index ASC
+     LIMIT 1`,
+    [taleId, entryIndex, entryIndex],
+  );
+  if (!candidate?.id || !candidate.memory) return null;
+  const memory = readMemory({
+    memory: parseJsonValue<unknown>(candidate.memory),
+  });
+  if (!memory) return null;
+  if (memory.stale) return candidate.id;
+
+  const [startRow] = await db.select<Array<{ entry_index: number }>>(
+    `WITH matching_turns AS MATERIALIZED (
+       SELECT entry_start_index, entries_json
+       FROM tale_turns
+       WHERE tale_id = ?
+         AND entry_start_index <= ?
+         AND instr(entries_json, ?) > 0
+     )
+     SELECT tt.entry_start_index + CAST(entry.key AS INTEGER) AS entry_index
+     FROM matching_turns tt, json_each(tt.entries_json) entry
+     WHERE json_extract(entry.value, '$.id') = ?
+     LIMIT 1`,
+    [taleId, Number(candidate.entry_index), memory.fromId, memory.fromId],
+  );
+  if (startRow && Number(startRow.entry_index) > entryIndex) {
+    return null;
+  }
+  await markChapterStaleByIdInTx(db, taleId, candidate.id, now);
+  return candidate.id;
+}
+
+export async function getStoryMemoryChapters(
+  taleId: string,
+): Promise<IndexedMemoryChapter[]> {
+  return enqueueLocalOperation(async () => {
+    const db = await getDb();
+    return selectStoryMemoryChapters(db, taleId);
+  });
+}
+
+export async function applyStoryMemoryWrites(
+  taleId: string,
+  writes: MemoryWrite[],
   options: {
     canWrite?: () => boolean;
     indexRange?: readonly [number, number];
@@ -1114,7 +1330,7 @@ export async function setLogEntryRecaps(
     return withTransaction(db, async (db) => {
       await requireTaleRow(db, taleId);
       const pending = new Map(writes.map((write) => [write.entryId, write]));
-      const rows = await selectTurnRowsForRecapWrites(
+      const rows = await selectTurnRowsForMemoryWrites(
         db,
         taleId,
         [...pending.keys()],
@@ -1126,11 +1342,11 @@ export async function setLogEntryRecaps(
         let changed = false;
         const entries = parseTurnEntries(row).map((entry) => {
           const write = pending.get(entry.id);
-          if (!write || !canApplyRecap(entry, write)) return entry;
+          if (!write || !canApplyMemoryWrite(entry, write)) return entry;
           pending.delete(entry.id);
           applied.push(entry.id);
           changed = true;
-          return { ...entry, recap: write.lines };
+          return applyMemoryToEntry(entry, write.next);
         });
         if (!changed) continue;
         await db.execute(
@@ -1148,66 +1364,6 @@ export async function setLogEntryRecaps(
       }
       return applied;
     });
-  });
-}
-
-export interface StoredRecap {
-  index: number;
-  id: string;
-  lines: string[];
-}
-
-export interface OlderRecapsPage {
-  recaps: StoredRecap[];
-  nextBeforeIndex: number | null;
-}
-
-export async function getOlderRecaps(
-  taleId: string,
-  beforeIndex: number,
-  turnLimit: number,
-): Promise<OlderRecapsPage> {
-  if (beforeIndex <= 0 || turnLimit <= 0) {
-    return { recaps: [], nextBeforeIndex: null };
-  }
-  return enqueueLocalOperation(async () => {
-    const db = await getDb();
-    const window = `(SELECT entry_start_index, entries_json FROM tale_turns
-       WHERE tale_id = ? AND entry_start_index < ?
-       ORDER BY entry_start_index DESC
-       LIMIT ?)`;
-    const params = [taleId, beforeIndex, turnLimit];
-    const [span] = await db.select<
-      Array<{ turn_count: number; min_start: number | null }>
-    >(
-      `SELECT COUNT(*) AS turn_count, MIN(entry_start_index) AS min_start
-       FROM ${window}`,
-      params,
-    );
-    const rows = await db.select<
-      Array<{ entry_index: number; id: string; recap: string | null }>
-    >(
-      `SELECT tt.entry_start_index + CAST(entry.key AS INTEGER) AS entry_index,
-              json_extract(entry.value, '$.id') AS id,
-              json_extract(entry.value, '$.recap') AS recap
-       FROM ${window} tt, json_each(tt.entries_json) entry
-       WHERE json_extract(entry.value, '$.role') = 'gm'
-         AND json_type(entry.value, '$.recap') = 'array'`,
-      params,
-    );
-
-    const recaps = rows
-      .filter((row) => row.entry_index < beforeIndex && row.recap)
-      .flatMap((row) => {
-        const lines = readRecap({
-          recap: parseJsonValue<unknown>(row.recap),
-        });
-        return lines ? [{ index: row.entry_index, id: row.id, lines }] : [];
-      })
-      .sort((a, b) => b.index - a.index);
-    const minStart = span?.min_start ?? 0;
-    const exhausted = (span?.turn_count ?? 0) < turnLimit || minStart <= 0;
-    return { recaps, nextBeforeIndex: exhausted ? null : minStart };
   });
 }
 
@@ -1308,10 +1464,12 @@ async function selectTalePlayLoad(
     legacyStateFromRow(row),
   );
   const log = await selectLogEntries(db, id, startIndex, logLimit);
+  const memoryChapters = await selectStoryMemoryChapters(db, id);
   const undoStack = await selectSessionUndoStack(db, id, row);
 
   return {
     ...toTale(row, state, log, undoStack),
+    memoryChapters,
     totalLogCount,
     oldestLoadedIndex: startIndex,
   };
@@ -1559,6 +1717,68 @@ export async function deleteLogEntries(
       if ([...ids].some((id) => !found.has(id)))
         throw new Error("Tale log entry not found");
 
+      const preChapters = await selectStoryMemoryChapters(db, taleId);
+      const deletedIndices: number[] = [];
+      for (const row of rows) {
+        parseTurnEntries(row).forEach((entry, offset) => {
+          if (ids.has(entry.id)) {
+            deletedIndices.push(row.entry_start_index + offset);
+          }
+        });
+      }
+
+      const relocatedChapters: Array<{
+        targetEntryId: string;
+        fromId: string;
+        text: string;
+        folded?: boolean;
+      }> = [];
+      const staleChapterUpdates: Array<{
+        endEntryId: string;
+        fromIdOverride?: string;
+      }> = [];
+
+      if (preChapters.length > 0 && deletedIndices.length > 0) {
+        const allChapterAnchors = new Set(
+          preChapters.map((chapter) => chapter.endEntryId),
+        );
+        for (const chapter of preChapters) {
+          const touched = deletedIndices.some(
+            (index) => chapter.startIndex <= index && index <= chapter.endIndex,
+          );
+          if (!touched) continue;
+          const spanEntries = await selectLogEntries(
+            db,
+            taleId,
+            chapter.startIndex,
+            chapter.endIndex - chapter.startIndex + 1,
+          );
+          const surviving = spanEntries.filter((entry) => !ids.has(entry.id));
+          if (surviving.length === 0) continue;
+          const nextFromId = ids.has(chapter.fromId)
+            ? surviving[0].id
+            : chapter.fromId;
+          if (ids.has(chapter.endEntryId)) {
+            const candidate = surviving.at(-1);
+            if (candidate && !allChapterAnchors.has(candidate.id)) {
+              relocatedChapters.push({
+                targetEntryId: candidate.id,
+                fromId: nextFromId,
+                text: chapter.text,
+                ...(chapter.folded ? { folded: true } : {}),
+              });
+            }
+          } else {
+            staleChapterUpdates.push({
+              endEntryId: chapter.endEntryId,
+              ...(nextFromId !== chapter.fromId
+                ? { fromIdOverride: nextFromId }
+                : {}),
+            });
+          }
+        }
+      }
+
       for (const row of [...rows].sort((a, b) => b.seq - a.seq)) {
         const kept = parseTurnEntries(row).filter(
           (entry) => !ids.has(entry.id),
@@ -1582,6 +1802,40 @@ export async function deleteLogEntries(
           await shiftTurnsAfter(db, taleId, row.seq, 0, -removed);
         }
       }
+
+      for (const update of staleChapterUpdates) {
+        await markChapterStaleByIdInTx(
+          db,
+          taleId,
+          update.endEntryId,
+          now,
+          update.fromIdOverride,
+        );
+      }
+      for (const relocated of relocatedChapters) {
+        const [targetRow] = await selectTurnRowsForEntryIds(db, taleId, [
+          relocated.targetEntryId,
+        ]);
+        if (!targetRow) continue;
+        const nextEntries = parseTurnEntries(targetRow).map((entry) =>
+          entry.id === relocated.targetEntryId
+            ? {
+                ...entry,
+                memory: {
+                  fromId: relocated.fromId,
+                  text: relocated.text,
+                  stale: true,
+                  ...(relocated.folded ? { folded: true } : {}),
+                },
+              }
+            : entry,
+        );
+        await db.execute(
+          `UPDATE tale_turns SET entries_json = ?, updated_at = ? WHERE id = ?`,
+          [JSON.stringify(sanitizeTurnEntries(nextEntries)), now, targetRow.id],
+        );
+      }
+
       await finishLogSplice(db, taleId, now, session);
     });
   });
@@ -1615,6 +1869,7 @@ export async function insertLogEntries(
         at = parseTurnEntries(row).findIndex((e) => e.id === afterId) + 1;
       }
 
+      const insertedAtIndex = row ? row.entry_start_index + at : count;
       if (!row || (afterId !== null && row.entry_start_index + at === count)) {
         await insertTurn(
           db,
@@ -1634,6 +1889,7 @@ export async function insertLogEntries(
           [JSON.stringify(sanitizeTurnEntries(next)), next.length, now, row.id],
         );
         await shiftTurnsAfter(db, taleId, row.seq, 0, inserted.length);
+        await markEnclosingChapterStaleInTx(db, taleId, insertedAtIndex, now);
       }
       await finishLogSplice(db, taleId, now, session);
     });

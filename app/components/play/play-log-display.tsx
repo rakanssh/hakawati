@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2Icon } from "lucide-react";
 import { LogEntryBubble, LogBlockBubble } from "@/components/play/log";
@@ -11,7 +11,9 @@ import {
   LogBlock,
   NarrationItem,
 } from "@/lib/play-utils";
-import { useSettingsStore } from "@/store";
+import { useActiveMemoryChapterCount } from "@/hooks/useActiveMemoryChapterCount";
+import { useSettingsStore, useTaleStore } from "@/store";
+import { useStoryPanelStore } from "@/store/useStoryPanelStore";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
@@ -47,8 +49,20 @@ export function PlayLogDisplay({
   const highlightLatestSection = useSettingsStore(
     (state) => state.highlightLatestSection,
   );
+  const storyMemory = useSettingsStore((state) => state.storyMemory);
+  const memoryChapters = useTaleStore((state) => state.memoryChapters);
+  const activeChapterCount = useActiveMemoryChapterCount(isStreaming);
+  const boundaryEntryId =
+    activeChapterCount > 0
+      ? (memoryChapters[activeChapterCount - 1]?.endEntryId ?? null)
+      : null;
   const latestGmEntryId = getLatestGmEntryId(blocks);
   const { isMobilePlatform } = useIsMobile();
+  const openStoryMemory = () => {
+    const panel = useStoryPanelStore.getState();
+    panel.setTab("story");
+    panel.setOpen(true);
+  };
   // Remember where the reader pressed, so an edit can put the caret right there.
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const [editPoint, setEditPoint] = useState<{ x: number; y: number } | null>(
@@ -63,8 +77,31 @@ export function PlayLogDisplay({
     setCurrentlyEditingLogId(null);
   };
   const cancelEdit = () => setCurrentlyEditingLogId(null);
-  const commitRecap = (entryId: string, recap: string[]) =>
-    updateLogEntry(entryId, { recap });
+
+  const displayBlocks =
+    storyMemory && boundaryEntryId !== null
+      ? blocks.flatMap((block): LogBlock[] => {
+          if (block.role !== LogEntryRole.GM || block.entries.length <= 1) {
+            return [block];
+          }
+          const cut = block.entries.findIndex(
+            (entry) => entry.id === boundaryEntryId,
+          );
+          if (cut < 0 || cut === block.entries.length - 1) return [block];
+          return [
+            {
+              ...block,
+              chainId: undefined,
+              entries: block.entries.slice(0, cut + 1),
+            },
+            {
+              ...block,
+              chainId: undefined,
+              entries: block.entries.slice(cut + 1),
+            },
+          ];
+        })
+      : blocks;
 
   return (
     <div
@@ -106,9 +143,9 @@ export function PlayLogDisplay({
                 </span>
               </div>
             )}
-            {blocks.length > 0 ? (
-              blocks.map((block, blockIndex) => {
-                const isLastBlock = blockIndex === blocks.length - 1;
+            {displayBlocks.length > 0 ? (
+              displayBlocks.map((block, blockIndex) => {
+                const isLastBlock = blockIndex === displayBlocks.length - 1;
                 const isStreamingBlock =
                   isStreaming && isLastBlock && block.role === LogEntryRole.GM;
                 const blockNarrationItem = getLogBlockNarrationItem(block);
@@ -124,101 +161,130 @@ export function PlayLogDisplay({
                       }
                     : undefined;
 
-                return (
-                  <div key={block.entries[0].id} className="py-1.5">
-                    {block.role === LogEntryRole.GM ? (
-                      <LogBlockBubble
-                        block={block}
-                        isStreaming={isStreamingBlock}
-                        onEditStart={startEditing}
-                        editingEntryId={currentlyEditingLogId}
-                        editPoint={editPoint}
-                        onEditCommit={commitEdit}
-                        onEditCancel={cancelEdit}
-                        onRecapCommit={commitRecap}
-                        editDisabled={isStreaming}
-                        highlightedEntryId={
-                          highlightLatestSection
-                            ? (latestGmEntryId ?? undefined)
-                            : undefined
-                        }
-                        narration={blockNarration}
-                      />
-                    ) : (
-                      block.entries.map((entry) => {
-                        const isEditing = currentlyEditingLogId === entry.id;
-                        const entryNarrationItem =
-                          getStoryEntryNarrationItem(entry);
+                const showMemoryDivider =
+                  storyMemory &&
+                  boundaryEntryId !== null &&
+                  block.entries.some((entry) => entry.id === boundaryEntryId);
 
-                        return (
-                          <div
-                            key={entry.id}
-                            data-log-entry-id={entry.id}
-                            className={`rounded-xs ${!isEditing && !isStreaming ? "cursor-pointer hover:bg-accent/20" : ""}`}
-                            role={
-                              !isEditing && !isStreaming ? "button" : undefined
-                            }
-                            tabIndex={
-                              !isEditing && !isStreaming ? 0 : undefined
-                            }
-                            aria-label={
-                              !isEditing && !isStreaming
-                                ? t`Edit entry`
-                                : undefined
-                            }
-                            onClick={
-                              !isEditing && !isStreaming
-                                ? () => startEditing(entry.id)
-                                : undefined
-                            }
-                            onKeyDown={(event) => {
-                              if (
-                                isEditing ||
-                                isStreaming ||
-                                event.target !== event.currentTarget
-                              )
-                                return;
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                startEditing(entry.id);
-                              }
-                            }}
-                          >
-                            <LogEntryBubble
-                              entry={entry}
-                              narration={
-                                narration && entryNarrationItem
-                                  ? {
-                                      isLoading:
-                                        narration.loadingItemId ===
-                                        entryNarrationItem.id,
-                                      isActive:
-                                        narration.activeItemId ===
-                                        entryNarrationItem.id,
-                                      onNarrate: () =>
-                                        narration.onNarrate(entryNarrationItem),
-                                    }
+                return (
+                  <Fragment key={block.entries[0].id}>
+                    <div className="py-1.5">
+                      {block.role === LogEntryRole.GM ? (
+                        <LogBlockBubble
+                          block={block}
+                          isStreaming={isStreamingBlock}
+                          onEditStart={startEditing}
+                          editingEntryId={currentlyEditingLogId}
+                          editPoint={editPoint}
+                          onEditCommit={commitEdit}
+                          onEditCancel={cancelEdit}
+                          editDisabled={isStreaming}
+                          highlightedEntryId={
+                            highlightLatestSection
+                              ? (latestGmEntryId ?? undefined)
+                              : undefined
+                          }
+                          narration={blockNarration}
+                        />
+                      ) : (
+                        block.entries.map((entry) => {
+                          const isEditing = currentlyEditingLogId === entry.id;
+                          const entryNarrationItem =
+                            getStoryEntryNarrationItem(entry);
+
+                          return (
+                            <div
+                              key={entry.id}
+                              data-log-entry-id={entry.id}
+                              className={`rounded-xs ${!isEditing && !isStreaming ? "cursor-pointer hover:bg-accent/20" : ""}`}
+                              role={
+                                !isEditing && !isStreaming
+                                  ? "button"
                                   : undefined
                               }
-                              content={
-                                isEditing ? (
-                                  <StoryText
-                                    segments={[
-                                      { id: entry.id, text: entry.text },
-                                    ]}
-                                    editingSegmentId={entry.id}
-                                    editPoint={editPoint}
-                                    onCommitEdit={commitEdit}
-                                    onCancelEdit={cancelEdit}
-                                  />
-                                ) : undefined
+                              tabIndex={
+                                !isEditing && !isStreaming ? 0 : undefined
                               }
-                            />
-                          </div>
-                        );
-                      })
+                              aria-label={
+                                !isEditing && !isStreaming
+                                  ? t`Edit entry`
+                                  : undefined
+                              }
+                              onClick={
+                                !isEditing && !isStreaming
+                                  ? () => startEditing(entry.id)
+                                  : undefined
+                              }
+                              onKeyDown={(event) => {
+                                if (
+                                  isEditing ||
+                                  isStreaming ||
+                                  event.target !== event.currentTarget
+                                )
+                                  return;
+                                if (
+                                  event.key === "Enter" ||
+                                  event.key === " "
+                                ) {
+                                  event.preventDefault();
+                                  startEditing(entry.id);
+                                }
+                              }}
+                            >
+                              <LogEntryBubble
+                                entry={entry}
+                                narration={
+                                  narration && entryNarrationItem
+                                    ? {
+                                        isLoading:
+                                          narration.loadingItemId ===
+                                          entryNarrationItem.id,
+                                        isActive:
+                                          narration.activeItemId ===
+                                          entryNarrationItem.id,
+                                        onNarrate: () =>
+                                          narration.onNarrate(
+                                            entryNarrationItem,
+                                          ),
+                                      }
+                                    : undefined
+                                }
+                                content={
+                                  isEditing ? (
+                                    <StoryText
+                                      segments={[
+                                        { id: entry.id, text: entry.text },
+                                      ]}
+                                      editingSegmentId={entry.id}
+                                      editPoint={editPoint}
+                                      onCommitEdit={commitEdit}
+                                      onCancelEdit={cancelEdit}
+                                    />
+                                  ) : undefined
+                                }
+                              />
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                    {showMemoryDivider && (
+                      <div
+                        data-story-memory-divider=""
+                        className="my-3 flex items-center gap-3 select-none"
+                      >
+                        <div className="h-px flex-1 bg-border/60" />
+                        <button
+                          type="button"
+                          onClick={openStoryMemory}
+                          className="text-xs text-muted-foreground/80 transition-colors hover:text-foreground"
+                        >
+                          <Trans>Story memory above</Trans>
+                        </button>
+                        <div className="h-px flex-1 bg-border/60" />
+                      </div>
                     )}
-                  </div>
+                  </Fragment>
                 );
               })
             ) : (

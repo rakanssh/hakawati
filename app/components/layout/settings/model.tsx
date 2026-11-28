@@ -13,7 +13,7 @@ import {
   SetupSection,
   useRowClass,
 } from "./settings-rows";
-import { StoryRecapRows } from "./story-recap-rows";
+import { StoryMemoryRows } from "./story-memory-rows";
 
 const fieldClass = "h-9 w-28 shrink-0";
 
@@ -247,7 +247,7 @@ export default function SettingsModel() {
               />
             </NumberRow>
           )}
-          <StoryRecapRows advanced fieldClass={fieldClass} />
+          <StoryMemoryRows />
         </SetupList>
       </SetupSection>
 

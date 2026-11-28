@@ -487,4 +487,39 @@ describe("Hakawati's tale tools", () => {
     expect((await storedIds(taleId))[0]).toBe(first);
     expect(useTaleStore.getState().log[0].id).toBe(first);
   });
+
+  it("edits and reverts story memory chapters through edit_tale", async () => {
+    const taleId = await createTale([[gm("g0", "Dawn.")], [gm("g1", "Noon.")]]);
+    await repo.applyStoryMemoryWrites(taleId, [
+      {
+        entryId: "g1",
+        expected: undefined,
+        next: { fromId: "g0", text: "Morning passed quietly." },
+      },
+    ]);
+    await loadIntoStore(taleId);
+    useTaleStore.setState({
+      memoryChapters: await repo.getStoryMemoryChapters(taleId),
+    });
+
+    const recorded: unknown[] = [];
+    const result = await tools(taleId, recorded)("edit_tale", {
+      storyMemory: [{ id: "g1", text: "Morning passed over mint tea." }],
+    });
+    expect(result.changed).toBe(1);
+    expect((await repo.getStoryMemoryChapters(taleId))[0].text).toBe(
+      "Morning passed over mint tea.",
+    );
+    expect(useTaleStore.getState().memoryChapters[0].text).toBe(
+      "Morning passed over mint tea.",
+    );
+
+    const reverted = await revertChanges(
+      recorded as Parameters<typeof revertChanges>[0],
+    );
+    expect(reverted[0].undone).toBe(true);
+    expect((await repo.getStoryMemoryChapters(taleId))[0].text).toBe(
+      "Morning passed quietly.",
+    );
+  });
 });

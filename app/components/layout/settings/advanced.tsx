@@ -19,7 +19,7 @@ import {
   CONTINUE_SYSTEM_PROMPT,
   CONTINUE_AUTHOR_NOTE,
   STORY_CARD_GENERATOR_PROMPT,
-  STORY_RECAP_PROMPT,
+  STORY_MEMORY_PROMPT,
 } from "@/prompts";
 import { useSettingsNavigation, useSettingsWindow } from "./settings-shell";
 import {
@@ -36,7 +36,7 @@ type PromptId =
   | "author-note"
   | "gm"
   | "story-cards"
-  | "story-recaps";
+  | "story-memory";
 
 const PROMPT_IDS: PromptId[] = [
   "instructions",
@@ -44,7 +44,7 @@ const PROMPT_IDS: PromptId[] = [
   "author-note",
   "gm",
   "story-cards",
-  "story-recaps",
+  "story-memory",
 ];
 
 const pageOf = (id: PromptId) => `prompt:${id}`;
@@ -61,8 +61,8 @@ function PromptName({ id }: { id: PromptId }) {
       return <Trans>Game Master mechanics</Trans>;
     case "story-cards":
       return <Trans>Story card generator</Trans>;
-    case "story-recaps":
-      return <Trans>Story recaps</Trans>;
+    case "story-memory":
+      return <Trans>Story memory</Trans>;
   }
 }
 
@@ -86,8 +86,8 @@ function PromptUsage({ id }: { id: PromptId }) {
       );
     case "story-cards":
       return <Trans>Used when generating story cards.</Trans>;
-    case "story-recaps":
-      return <Trans>Used to recap older passages that no longer fit.</Trans>;
+    case "story-memory":
+      return <Trans>Used to summarize older stretches of the story.</Trans>;
   }
 }
 
@@ -160,14 +160,14 @@ function usePrompt(id: PromptId) {
         reset: state.resetStoryCardGeneratorPrompt,
         defaultText: STORY_CARD_GENERATOR_PROMPT,
       };
-    case "story-recaps":
+    case "story-memory":
       return {
-        text: state.customStoryRecapPrompt,
-        custom: state.useCustomStoryRecapPrompt,
-        setText: state.setCustomStoryRecapPrompt,
-        setCustom: state.setUseCustomStoryRecapPrompt,
-        reset: state.resetStoryRecapPrompt,
-        defaultText: STORY_RECAP_PROMPT,
+        text: state.customStoryMemoryPrompt,
+        custom: state.useCustomStoryMemoryPrompt,
+        setText: state.setCustomStoryMemoryPrompt,
+        setCustom: state.setUseCustomStoryMemoryPrompt,
+        reset: state.resetStoryMemoryPrompt,
+        defaultText: STORY_MEMORY_PROMPT,
       };
   }
 }
@@ -229,7 +229,7 @@ function PromptList({ selection }: { selection?: PromptSelection }) {
       state.useCustomContinuePrompt ||
       state.useCustomContinueAuthorNote ||
       state.useCustomStoryCardGeneratorPrompt ||
-      state.useCustomStoryRecapPrompt,
+      state.useCustomStoryMemoryPrompt,
   );
   const resetAll = useSettingsStore((state) => state.resetAllPromptsToDefault);
   const [confirming, setConfirming] = useState(false);

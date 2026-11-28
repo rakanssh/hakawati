@@ -4,6 +4,7 @@ import { LogEntryMode, LogEntryRole, type LogEntry } from "@/types/log.type";
 import {
   assembleContextMessages,
   injectMode,
+  resolveActiveMemoryChapterCount,
   type AssembleContextMessagesParams,
 } from "./contextAssembly";
 import type { ChatMessage } from "./schema";
@@ -422,159 +423,206 @@ describe("assembleContextMessages", () => {
     });
   });
 
-  describe("story recaps", () => {
+  describe("story memory", () => {
     const long = (subject: string) =>
-      `${subject} The drums beat beneath the old gate while the lanterns sway. `.repeat(
-        12,
+      `${subject} Sunlight slanted through the bookshop window while rain tapped the glass. `.repeat(
+        10,
       );
-    const recapped = (id: string, text: string, recap?: string[]) => ({
-      ...gm(id, text),
-      ...(recap ? { recap } : {}),
-    });
     const story = (): LogEntry[] => [
-      player("p0", "I wait."),
-      recapped("g0", long("Dawn."), ["The gate opened."]),
-      player("p1", "I run."),
-      recapped("g1", long("Noon."), ["Tobin lied about the map."]),
-      player("p2", "I ask Mira."),
-      gm("g2", "Mira nods."),
-      player("p3", "I follow."),
-      gm("g3", "The tunnel narrows."),
+      player("p0", "I open the shutters."),
+      gm("g0", long("Morning.")),
+      player("p1", "I make tea."),
+      gm("g1", long("Noon.")),
+      player("p2", "I ask Nadia."),
+      gm("g2", "Nadia points to the poetry shelf."),
+      player("p3", "I check behind it."),
+      gm("g3", "A narrow ledger sits wedged in the dust."),
+    ];
+    const chapters = () => [
+      {
+        endEntryId: "g1",
+        endIndex: 3,
+        fromId: "p0",
+        startIndex: 0,
+        text: "You opened the shutters and shared mint tea with Nadia before noon.",
+      },
     ];
     const request = (
       log: LogEntry[],
       promptBudget: number,
-      older?: { lines: string[] }[],
+      memoryChapters = chapters(),
+      oldestLoadedIndex = 0,
     ): AssembleContextMessagesParams => ({
       log,
       storyCards: [],
       requiredMeta: [{ role: "system", content: "You are a narrator." }],
-      userMessage: { role: "user", content: "I look around." },
+      userMessage: { role: "user", content: "I lift the ledger." },
       promptBudget,
-      recaps: { share: 0.3, ...(older ? { older } : {}) },
+      memory: { chapters: memoryChapters, share: 0.3, oldestLoadedIndex },
     });
-    const recapBlock = (result: { messages: ChatMessage[] }) =>
+    const memoryBlock = (result: { messages: ChatMessage[] }) =>
       result.messages.find((message) =>
-        message.content.startsWith("**Earlier in the story:**"),
+        message.content.startsWith("**Story so far:**"),
       )?.content;
 
-    it("sends the whole history unchanged while it fits", () => {
-      const params = request(story(), 1_000_000);
-      const withRecaps = assemble(params);
-      const without = assemble({ ...params, recaps: undefined });
+    it("sends the whole history unchanged when no memory chapters exist", () => {
+      const params = request(story(), 1_000_000, []);
+      const withMemory = assemble(params);
+      const without = assemble({ ...params, memory: undefined });
 
-      expect(withRecaps.messages).toEqual(without.messages);
-      expect(withRecaps.usedTokens).toBe(without.usedTokens);
-      expect(withRecaps.recap?.needsOlderRecaps).toBe(false);
-      expect(without.recap).toBeUndefined();
+      expect(withMemory.messages).toEqual(without.messages);
+      expect(withMemory.usedTokens).toBe(without.usedTokens);
+      expect(withMemory.memory?.usedMemoryTokens).toBe(0);
+      expect(without.memory).toBeUndefined();
     });
 
-    it("sends recap lines in place of passages up to the newest recap", () => {
-      const result = assemble(request(story(), 300));
+    it("expands chapters back to original passages when the full history fits the window", () => {
+      const params = request(story(), 100_000);
+      const withMemory = assemble(params);
+      const without = assemble({ ...params, memory: undefined });
 
-      expect(result.messages).toEqual([
-        { role: "system", content: "You are a narrator." },
+      expect(withMemory.messages).toEqual(without.messages);
+      expect(withMemory.memory?.activeChapterCount).toBe(0);
+      expect(memoryBlock(withMemory)).toBeUndefined();
+    });
+
+    it("uses the summary once raw passages outgrow the window, and expands only the newest chapters that fit", () => {
+      const twoChapters = [
         {
-          role: "system",
-          content:
-            "**Earlier in the story:**\n- The gate opened.\n- Tobin lied about the map.",
+          endEntryId: "g0",
+          endIndex: 1,
+          fromId: "p0",
+          startIndex: 0,
+          text: "You opened the shutters at dawn.",
         },
-        { role: "user", content: "Action: I ask Mira." },
-        { role: "assistant", content: "Mira nods." },
-        { role: "user", content: "Action: I follow." },
-        { role: "assistant", content: "The tunnel narrows." },
-        { role: "user", content: "I look around." },
-      ]);
-      expect(result.usedTokens).toBeLessThanOrEqual(300);
-      expect(result.recap?.needsOlderRecaps).toBe(true);
-      expect(result.callbacks).toEqual([]);
-    });
-
-    it("leaves out a passage whose recap was cleared, without its text", () => {
-      const log = story();
-      delete log[1].recap;
-      const result = assemble(request(log, 300));
-
-      expect(recapBlock(result)).toBe(
-        "**Earlier in the story:**\n- Tobin lied about the map.",
-      );
-      expect(
-        result.messages.some((message) => message.content.includes("Dawn.")),
-      ).toBe(false);
-    });
-
-    it("puts recaps read from older turns first", () => {
-      const result = assemble(
-        request(story(), 300, [{ lines: ["Mara swore an oath."] }]),
-      );
-
-      expect(recapBlock(result)).toBe(
-        "**Earlier in the story:**\n- Mara swore an oath.\n- The gate opened.\n- Tobin lied about the map.",
-      );
-    });
-
-    it("splits a Story chain into passages so its newest part still fits", () => {
-      const log = Array.from({ length: 6 }, (_, i) =>
-        recapped(
-          `g${i}`,
-          long(`Part ${i}.`),
-          i < 3 ? [`Part ${i} happened.`] : undefined,
-        ),
-      ).map((entry) => ({ ...entry, chainId: "chain" }));
-      const whole = assemble({ ...request(log, 900), recaps: undefined });
-      expect(whole.callbacks).toEqual([["no-history"]]);
-
-      const result = assemble(request(log, 900));
-      expect(result.messages).toContainEqual({
-        role: "assistant",
-        content: log
-          .slice(3)
-          .map((entry) => entry.text)
-          .join(""),
-      });
-      expect(recapBlock(result)).toBe(
-        "**Earlier in the story:**\n- Part 0 happened.\n- Part 1 happened.\n- Part 2 happened.",
-      );
-      expect(result.usedTokens).toBeLessThanOrEqual(900);
-    });
-
-    it("keeps room for recaps when recent passages would fill the window", () => {
-      const log = [
-        ...story().slice(0, 4),
-        ...Array.from({ length: 4 }, (_, i) => gm(`r${i}`, long(`Late ${i}.`))),
+        {
+          endEntryId: "g1",
+          endIndex: 3,
+          fromId: "p1",
+          startIndex: 2,
+          text: "You shared mint tea at noon.",
+        },
       ];
-      const budget =
+      // Tight budget: neither chapter fits verbatim, so both stay summarized.
+      const tight = assemble(request(story(), 220, twoChapters));
+      expect(tight.memory?.activeChapterCount).toBe(2);
+      expect(memoryBlock(tight)).toBe(
+        "**Story so far:**\n\nYou opened the shutters at dawn.\n\nYou shared mint tea at noon.",
+      );
+      expect(tight.messages).toContainEqual({
+        role: "assistant",
+        content: "Nadia points to the poetry shelf.",
+      });
+      expect(
+        tight.messages.some((message) => message.content.includes("Noon.")),
+      ).toBe(false);
+
+      // Medium budget: Chapter 2 fits verbatim alongside Chapter 1's summary, while Chapter 1 stays summarized.
+      const ch2AndTailBudget =
         countMessageTokens([
           { role: "system", content: "You are a narrator." },
-          { role: "user", content: "I look around." },
-        ]) +
-        countMessageTokens(
-          log.slice(4).map((entry) => ({
-            role: "assistant" as const,
-            content: entry.text,
-          })),
-        );
-      const result = assemble(request(log, budget));
-
-      expect(recapBlock(result)).toContain("Tobin lied about the map.");
+          {
+            role: "system",
+            content: "**Story so far:**\n\nYou opened the shutters at dawn.",
+          },
+          ...story()
+            .slice(2)
+            .map((entry) => ({
+              role:
+                entry.role === LogEntryRole.GM
+                  ? ("assistant" as const)
+                  : ("user" as const),
+              content:
+                entry.role === LogEntryRole.PLAYER
+                  ? `Action: ${entry.text}`
+                  : entry.text,
+            })),
+          { role: "user", content: "I lift the ledger." },
+        ]) + 30;
+      const expandedOne = assemble(
+        request(story(), ch2AndTailBudget, twoChapters),
+      );
+      expect(expandedOne.memory?.activeChapterCount).toBe(1);
+      expect(memoryBlock(expandedOne)).toBe(
+        "**Story so far:**\n\nYou opened the shutters at dawn.",
+      );
       expect(
-        result.messages.some((message) => message.content.includes("Late 0.")),
-      ).toBe(false);
-      expect(
-        result.messages.some((message) => message.content.includes("Late 3.")),
+        expandedOne.messages.some((message) =>
+          message.content.includes("Noon."),
+        ),
       ).toBe(true);
-      expect(result.usedTokens).toBeLessThanOrEqual(budget);
+      expect(
+        expandedOne.messages.some((message) =>
+          message.content.includes("Morning."),
+        ),
+      ).toBe(false);
     });
 
-    it("sends cards named in recap lines", () => {
-      const params = {
-        ...request(story(), 400),
+    it("keeps chapters older than oldestLoadedIndex active even on a large context window", () => {
+      const loadedTail = story().slice(4);
+      const result = assemble(request(loadedTail, 100_000, chapters(), 4));
+
+      expect(result.memory?.activeChapterCount).toBe(1);
+      expect(memoryBlock(result)).toContain("shared mint tea with Nadia");
+      expect(
+        result.messages.some((message) =>
+          message.content.includes("poetry shelf"),
+        ),
+      ).toBe(true);
+    });
+
+    it("merges selected chain passages and splits a long chain so its newest part still fits", () => {
+      const log: LogEntry[] = [
+        ...story().slice(0, 4),
+        { ...gm("g2a", long("Old chain part.")), chainId: "chain-2" },
+        { ...gm("g2b", "Recent part. "), chainId: "chain-2" },
+        {
+          ...gm("g2c", "Player story bit. "),
+          chainId: "chain-2",
+          isStoryInput: true,
+        },
+        { ...gm("g2d", "Final continuation."), chainId: "chain-2" },
+      ];
+      const result = assemble(request(log, 220));
+
+      expect(result.messages).toContainEqual({
+        role: "assistant",
+        content: "Recent part. Player story bit. Final continuation.",
+      });
+      expect(
+        result.messages.some((message) =>
+          message.content.includes("Old chain part."),
+        ),
+      ).toBe(false);
+    });
+
+    it("does not trigger StoryBook cards from memory chapters", () => {
+      const params: AssembleContextMessagesParams = {
+        ...request(story(), 260, [
+          {
+            endEntryId: "g1",
+            endIndex: 3,
+            fromId: "p0",
+            startIndex: 0,
+            text: "Earlier, Tariq mentioned the harbor.",
+          },
+        ]),
         storyCards: [
           {
-            id: "tobin",
-            title: "Tobin",
-            content: "About Tobin.",
-            triggers: ["tobin"],
+            id: "tariq",
+            title: "Tariq",
+            content: "Retired postman next door.",
+            triggers: ["tariq"],
+            category: StorybookCategory.CHARACTER,
+            isPinned: false,
+            createdAt: 0,
+            updatedAt: 0,
+          },
+          {
+            id: "nadia",
+            title: "Nadia",
+            content: "Bookshop owner.",
+            triggers: ["nadia"],
             category: StorybookCategory.CHARACTER,
             isPinned: false,
             createdAt: 0,
@@ -586,30 +634,77 @@ describe("assembleContextMessages", () => {
         message.content.startsWith("**StoryBook:**"),
       )?.content;
 
-      expect(storyBook).toContain("About Tobin.");
+      expect(storyBook).toContain("Bookshop owner.");
+      expect(storyBook).not.toContain("Retired postman next door.");
     });
 
-    it("tokenizes the same text for the next request however long the tale is", () => {
-      tokenizer.recording = true;
-      const tale = (entries: number) =>
-        Array.from({ length: entries }, (_, i) =>
-          i % 2
-            ? recapped(
-                `gm-${i}`,
-                `The drums beat ${i} times beneath the gate.`,
-                i < entries - 8 ? [`Drums ${i}.`] : undefined,
-              )
-            : player(`player-${i}`, `I count the drums, ${i}.`),
+    it("keeps room for memory chapters when recent verbatim would fill the window", () => {
+      const log = [
+        ...story().slice(0, 4),
+        ...Array.from({ length: 4 }, (_, i) => gm(`r${i}`, long(`Late ${i}.`))),
+      ];
+      const budget =
+        countMessageTokens([
+          { role: "system", content: "You are a narrator." },
+          { role: "user", content: "I lift the ledger." },
+        ]) +
+        countMessageTokens(
+          log.slice(4).map((entry) => ({
+            role: "assistant" as const,
+            content: entry.text,
+          })),
         );
-      const nextRequestInputs = (entries: number) => {
-        const params = request(tale(entries), 120);
-        assembleContextMessages(params);
-        tokenizer.inputs.length = 0;
-        assembleContextMessages(params);
-        return [...tokenizer.inputs];
-      };
+      const result = assemble(request(log, budget));
 
-      expect(nextRequestInputs(1000)).toEqual(nextRequestInputs(20));
+      expect(memoryBlock(result)).toContain("shared mint tea with Nadia");
+      expect(
+        result.messages.some((message) => message.content.includes("Late 0.")),
+      ).toBe(false);
+      expect(
+        result.messages.some((message) => message.content.includes("Late 3.")),
+      ).toBe(true);
+      expect(result.usedTokens).toBeLessThanOrEqual(budget);
+    });
+
+    it("matches assembleContextMessages activeChapterCount across tight, medium, and large budgets", () => {
+      const log = story();
+      const twoChapters = [
+        {
+          endEntryId: "g0",
+          endIndex: 1,
+          fromId: "p0",
+          startIndex: 0,
+          text: "Dawn.",
+        },
+        {
+          endEntryId: "g1",
+          endIndex: 3,
+          fromId: "p1",
+          startIndex: 2,
+          text: "Noon.",
+        },
+      ];
+      for (const budget of [180, 320, 420, 100_000]) {
+        const assembled = assemble(request(log, budget, twoChapters));
+        expect(
+          resolveActiveMemoryChapterCount({
+            log,
+            oldestLoadedIndex: 0,
+            chapters: twoChapters,
+            historyBudget: assembled.memory!.historyBudget,
+          }),
+        ).toBe(assembled.memory!.activeChapterCount);
+      }
+
+      const tail = assemble(request(log.slice(2), 100_000, twoChapters, 2));
+      expect(
+        resolveActiveMemoryChapterCount({
+          log: log.slice(2),
+          oldestLoadedIndex: 2,
+          chapters: twoChapters,
+          historyBudget: tail.memory!.historyBudget,
+        }),
+      ).toBe(tail.memory!.activeChapterCount);
     });
   });
 });

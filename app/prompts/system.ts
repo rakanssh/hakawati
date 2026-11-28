@@ -58,27 +58,26 @@ Respond ONLY with valid JSON in this exact format:
 }
 Include nothing else in your response.`;
 
-export const STORY_RECAP_PROMPT = `You keep the record of an ongoing interactive story, so the narrator can still remember it after the full text no longer fits.
+export const STORY_MEMORY_PROMPT = `Summarize this stretch of an ongoing interactive story so the narrator can keep continuity after the full text leaves the context window.
 
-For each narrator passage marked with an id, write short lines for what could matter later:
-- Who did what to whom, and what came of it.
-- Decisions, promises, deals, threats and debts.
-- Secrets learned or revealed, lies told.
-- Injuries, deaths, and items gained, lost or given.
-- Lasting changes in relationships, loyalties or standing.
-- Arrivals, departures and moves between places.
-- Lasting plans or facts set by the player's director's notes.
+Write plain, grounded prose — usually one or two short paragraphs, shorter if little happened.
+Stick closely to what actually happened in the text:
+- What the characters did, decided, talked about, learned, or experienced.
+- Where people are, who is present, and how things stand at the end of this stretch.
+- Specific names, places, objects, phrases, or ongoing threads the story itself lingered on.
 
-Quote exact words only when the wording itself matters later: a name, an oath, a riddle, a password.
-Leave out description, atmosphere, small talk and anything already settled.
-Fold the player's actions and speech into the passage that answers them.
-When an event spans several passages, write it once, on the passage where it ends.
-Many passages need no lines at all.
-Use past tense, names rather than pronouns, and the story's own language.`;
+Match the story's own weight and tone:
+- If a stretch is quiet, slice-of-life, funny, or reflective, summarize it quietly and plainly.
+- Never manufacture tension, stakes, foreshadowing, or drama that aren't in the text.
+- Avoid commentary on themes or significance (no "a testament to...", "marking a shift...", "tension hung in the air").
+- Use the story's own language and keep character names clear.
+- Output only the summary prose, with no title, heading, bullet list, or preamble.`;
 
-export const STORY_RECAP_OUTPUT_FORMAT = `Reply with JSON only, in this exact shape:
-{"recaps":[{"id":"p1","lines":["..."]}]}
-Include one item for every passage id you were given, using an empty "lines" list when nothing is worth keeping. Use at most 6 lines per passage, each one short sentence.`;
+export const STORY_MEMORY_FOLD_PROMPT = `Condense these earlier story summaries into one shorter, cohesive summary so older parts of the story stay in memory without taking up too much room.
+
+Keep the concrete facts, people, places, relationships, and threads that still orient the story; drop minor step-by-step detail that no longer needs to be spelled out.
+Match the story's own tone without inventing drama, commentary, or thematic phrasing.
+Write plain prose in the same language as the summaries, with no title, heading, bullet list, or preamble.`;
 
 export const SCENARIO_GENERATOR_PROMPT = `You are a creative scenario designer for an interactive fiction / text-based RPG application called Hakawati.
 

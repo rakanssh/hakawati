@@ -30,9 +30,9 @@ import {
 import { Action, getLogErrorReason } from "@/lib/play-utils";
 import { showSaveError } from "@/lib/save-errors";
 import {
-  cancelStoryRecaps,
-  scheduleStoryRecaps,
-} from "@/services/story-recaps";
+  cancelStoryMemory,
+  scheduleStoryMemory,
+} from "@/services/story-memory";
 
 interface UsePlaySessionOptions {
   onSaveComplete?: () => void;
@@ -364,7 +364,7 @@ export function usePlaySession(
     () => () => {
       sessionRevisionRef.current += 1;
       cancel();
-      cancelStoryRecaps();
+      cancelStoryMemory();
     },
     [taleId, cancel],
   );
@@ -634,7 +634,7 @@ export function usePlaySession(
         return finalGmEntry;
       } finally {
         endNarration();
-        if (replySaved) scheduleStoryRecaps(taleId);
+        if (replySaved) scheduleStoryMemory(taleId);
       }
     },
     [

@@ -134,20 +134,28 @@ function assistant(request: ChatRequest): Response {
   return sse(deltas, "tool_calls");
 }
 
-const RECAP_FORMAT_MARKER = '{"recaps":[{"id":"p1"';
+const MEMORY_MARKER = "Passages to summarize:";
+const FOLD_MARKER = "Earlier summaries to condense:";
 
-function recaps(request: ChatRequest): Response {
-  const passages = textOf(request.messages?.at(-1)).matchAll(
-    /\[Narrator (p\d+)\]\n([^\n]*)/g,
-  );
+function storyMemorySummary(request: ChatRequest): Response {
+  const user = textOf(request.messages?.at(-1));
+  if (user.includes(FOLD_MARKER)) {
+    return reply(
+      request,
+      "Earlier in the story, the traveler investigated the lantern-lit doorway and followed the folded notes deeper into the house.",
+    );
+  }
+  const snippet = user
+    .split(MEMORY_MARKER)[1]
+    ?.replace(/\[(Player|Story)\]\s*/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
   return reply(
     request,
-    JSON.stringify({
-      recaps: [...passages].map(([, id, text]) => ({
-        id,
-        lines: [`Scripted recap of ${id}: ${text.replace(/[*_]/g, "")}`],
-      })),
-    }),
+    snippet
+      ? `Scripted summary: ${snippet}`
+      : "Scripted summary of the earlier stretch.",
   );
 }
 
@@ -156,8 +164,9 @@ export function scriptedChatCompletion(request: ChatRequest): Response {
     (tool) => tool.function?.name === "list_library",
   );
   if (isAssistant) return assistant(request);
-  if (textOf(request.messages?.[0]).includes(RECAP_FORMAT_MARKER)) {
-    return recaps(request);
+  const user = textOf(request.messages?.at(-1));
+  if (user.includes(MEMORY_MARKER) || user.includes(FOLD_MARKER)) {
+    return storyMemorySummary(request);
   }
   return reply(request, NARRATION);
 }

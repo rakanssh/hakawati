@@ -1,5 +1,9 @@
 import { getActiveContinuePrompt } from "@/prompts";
-import { formatRecapBlock, isRecapPassage, readRecap } from "@/lib/recaps";
+import {
+  formatMemoryBlock,
+  MEMORY_CAP_SHARE,
+  type IndexedMemoryChapter,
+} from "@/lib/story-memory";
 import { ensureLogEntriesLoaded } from "@/services/tale-log";
 import { StoryCard } from "@/types";
 import { LogEntry, LogEntryMode, LogEntryRole } from "@/types/log.type";
@@ -21,6 +25,19 @@ type MergedMessage = {
   firstEntry: LogEntry;
 };
 
+export interface StoryMemoryContextOptions {
+  chapters: readonly IndexedMemoryChapter[];
+  share: number;
+  oldestLoadedIndex?: number;
+}
+
+export interface StoryMemoryContextReport {
+  historyBudget: number;
+  usedMemoryTokens: number;
+  verbatimTokensAfterBoundary: number;
+  activeChapterCount: number;
+}
+
 export interface AssembleContextMessagesParams {
   log: LogEntry[];
   storyCards: StoryCard[];
@@ -33,24 +50,13 @@ export interface AssembleContextMessagesParams {
   onRequiredTokensExceeded?: (requiredTokens: number) => void;
   onRequiredWithPinnedExceeded?: (requiredTokens: number) => void;
   onNoHistoryIncluded?: () => void;
-  recaps?: RecapContextOptions;
-}
-
-export interface RecapContextOptions {
-  share: number;
-  /** Recaps of entries before `log`, newest first. */
-  older?: readonly { lines: readonly string[] }[];
-}
-
-export interface RecapContextReport {
-  historyBudget: number;
-  needsOlderRecaps: boolean;
+  memory?: StoryMemoryContextOptions;
 }
 
 export interface AssembleContextMessagesResult {
   messages: ChatMessage[];
   usedTokens: number;
-  recap?: RecapContextReport;
+  memory?: StoryMemoryContextReport;
 }
 
 export async function ensureDesiredLogEntriesLoaded(
@@ -141,7 +147,7 @@ function countStoryBookTokens(cards: StoryCard[]): number {
   return content ? countMessageTokens([{ role: "system", content }]) : 0;
 }
 
-function mergeLogEntries(log: LogEntry[]): MergedMessage[] {
+function mergeLogEntries(log: readonly LogEntry[]): MergedMessage[] {
   const merged: MergedMessage[] = [];
 
   for (const entry of log) {
@@ -171,6 +177,62 @@ function mergeLogEntries(log: LogEntry[]): MergedMessage[] {
   }
 
   return merged;
+}
+
+function isEmptyMergedMessage(message: MergedMessage): boolean {
+  return (
+    message.role === "assistant" &&
+    (message.content === "..." || message.content.trim() === "")
+  );
+}
+
+const memoryTokenCache = new Map<string, number>();
+const MEMORY_TOKEN_CACHE_LIMIT = 5_000;
+
+export function countMemoryChapterTokens(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  let tokens = memoryTokenCache.get(trimmed);
+  if (tokens === undefined) {
+    tokens = countTokens(trimmed) + 2;
+    if (memoryTokenCache.size >= MEMORY_TOKEN_CACHE_LIMIT) {
+      memoryTokenCache.clear();
+    }
+    memoryTokenCache.set(trimmed, tokens);
+  }
+  return tokens;
+}
+
+let memoryBlockOverhead: number | undefined;
+export function getMemoryBlockOverhead(): number {
+  memoryBlockOverhead ??= countMessageTokens([
+    { role: "system", content: formatMemoryBlock([]) },
+  ]);
+  return memoryBlockOverhead;
+}
+
+export function countLogVerbatimTokens(log: readonly LogEntry[]): number {
+  let tokens = 0;
+  for (const message of mergeLogEntries(log)) {
+    if (isEmptyMergedMessage(message)) continue;
+    tokens += getHistoryMessageTokens(message);
+  }
+  return tokens;
+}
+
+export function countMemoryChaptersTotalTokens(
+  chapters: readonly Pick<IndexedMemoryChapter, "text">[],
+): number {
+  let tokens = 0;
+  let count = 0;
+  for (const chapter of chapters) {
+    const cost = countMemoryChapterTokens(chapter.text);
+    if (cost > 0) {
+      tokens += cost;
+      count += 1;
+    }
+  }
+  return count > 0 ? getMemoryBlockOverhead() + tokens : 0;
 }
 
 interface BaseCards {
@@ -232,6 +294,81 @@ function selectBaseCards(params: AssembleContextMessagesParams): BaseCards {
 interface HistoryAssembly extends AssembleContextMessagesResult {
   hitTokenLimit: boolean;
   historyCount: number;
+  verbatimTokensAfterBoundary: number;
+  usedMemoryTokens: number;
+  activeChapterCount: number;
+}
+
+function countSliceEntryUnitTokens(
+  slice: readonly LogEntry[],
+  alreadyHasTokens: boolean,
+): number {
+  let tokens = 0;
+  let hasAny = alreadyHasTokens;
+  for (const entry of slice) {
+    const unit = toEntryUnit(entry);
+    if (isEmptyEntryUnit(unit)) continue;
+    tokens += countUnitTokens(unit) + (hasAny ? 1 : 0);
+    hasAny = true;
+  }
+  return tokens;
+}
+
+export function resolveActiveMemoryChapterCount(input: {
+  log: readonly LogEntry[];
+  oldestLoadedIndex: number;
+  chapters: readonly IndexedMemoryChapter[];
+  historyBudget: number;
+  share?: number;
+}): number {
+  const {
+    log,
+    oldestLoadedIndex,
+    chapters,
+    historyBudget,
+    share = MEMORY_CAP_SHARE,
+  } = input;
+  const active = chapters.filter((chapter) => chapter.text.trim().length > 0);
+  if (active.length === 0 || historyBudget <= 0) return active.length;
+
+  const memoryCap = Math.floor(share * historyBudget);
+  let activeCount = active.length;
+  let currentStartOffset =
+    findBoundaryOffsetInLog(log, active[activeCount - 1], oldestLoadedIndex) +
+    1;
+  let expandedTokens = countSliceEntryUnitTokens(
+    log.slice(currentStartOffset),
+    false,
+  );
+
+  while (activeCount > 0) {
+    const candidate = active[activeCount - 1];
+    if (candidate.startIndex < oldestLoadedIndex) break;
+    const candidateStartOffset =
+      activeCount === 1 && oldestLoadedIndex === 0
+        ? 0
+        : candidate.startIndex - oldestLoadedIndex;
+    if (candidateStartOffset < 0 || candidateStartOffset > currentStartOffset) {
+      break;
+    }
+    const addedTokens = countSliceEntryUnitTokens(
+      log.slice(candidateStartOffset, currentStartOffset),
+      expandedTokens > 0,
+    );
+    const nextVerbatimTokens = expandedTokens + addedTokens;
+    const remainingMemoryTokens = Math.min(
+      memoryCap,
+      countMemoryChaptersTotalTokens(active.slice(0, activeCount - 1)),
+    );
+    if (nextVerbatimTokens + remainingMemoryTokens > historyBudget) {
+      break;
+    }
+    expandedTokens = nextVerbatimTokens;
+    currentStartOffset = candidateStartOffset;
+    activeCount -= 1;
+  }
+
+  return activeCount;
 }
 
 export function assembleContextMessages(
@@ -239,7 +376,7 @@ export function assembleContextMessages(
 ): AssembleContextMessagesResult {
   const {
     promptBudget,
-    recaps,
+    memory,
     onRequiredTokensExceeded,
     onRequiredWithPinnedExceeded,
     onNoHistoryIncluded,
@@ -253,16 +390,19 @@ export function assembleContextMessages(
     onRequiredWithPinnedExceeded?.(base.requiredWithPinned);
   }
 
-  const whole = assembleWholeHistory(params, base);
   const historyBudget = Math.max(
     0,
     promptBudget - base.requiredTokens - base.storyBookTokens,
   );
-  const withRecaps =
-    recaps && whole.hitTokenLimit
-      ? assembleWithRecaps(params, selectBaseCards(params), recaps)
-      : null;
-  const chosen = withRecaps ?? whole;
+  const activeChapters =
+    memory?.chapters.filter((chapter) => chapter.text.trim().length > 0) ?? [];
+  const chosen =
+    memory && activeChapters.length > 0
+      ? assembleWithMemory(params, base, {
+          ...memory,
+          chapters: activeChapters,
+        })
+      : assembleWholeHistory(params, base);
 
   if (chosen.hitTokenLimit && chosen.historyCount === 0) {
     onNoHistoryIncluded?.();
@@ -272,12 +412,12 @@ export function assembleContextMessages(
     messages: chosen.messages,
     usedTokens: chosen.usedTokens,
   };
-  if (recaps) {
-    result.recap = {
+  if (memory) {
+    result.memory = {
       historyBudget,
-      needsOlderRecaps: withRecaps
-        ? withRecaps.needsOlderRecaps
-        : whole.hitTokenLimit && !recaps.older,
+      usedMemoryTokens: chosen.usedMemoryTokens,
+      verbatimTokensAfterBoundary: chosen.verbatimTokensAfterBoundary,
+      activeChapterCount: chosen.activeChapterCount,
     };
   }
   return result;
@@ -303,18 +443,17 @@ function assembleWholeHistory(
   const mergedLog = mergeLogEntries(effectiveLog);
 
   let historyTokens = 0;
+  let totalVerbatimTokens = 0;
   const selectedHistory: ChatMessage[] = [];
   let hitTokenLimit = false;
 
   for (let i = mergedLog.length - 1; i >= 0; i--) {
     const message = mergedLog[i];
+    if (isEmptyMergedMessage(message)) continue;
 
-    if (
-      message.role === "assistant" &&
-      (message.content === "..." || message.content.trim() === "")
-    ) {
-      continue;
-    }
+    const messageTokens = getHistoryMessageTokens(message);
+    totalVerbatimTokens += messageTokens;
+    if (hitTokenLimit) continue;
 
     const matchedCards = collectCardsForText(message.content, storyCards);
     const newCards = matchedCards.filter(
@@ -324,7 +463,6 @@ function assembleWholeHistory(
       newCards.length > 0
         ? countStoryBookTokens([...includedCards, ...newCards])
         : storyBookTokens;
-    const messageTokens = getHistoryMessageTokens(message);
 
     const totalTokens =
       requiredTokens + tentativeStoryBookTokens + historyTokens + messageTokens;
@@ -340,7 +478,6 @@ function assembleWholeHistory(
       }
     } else {
       hitTokenLimit = true;
-      break;
     }
   }
 
@@ -359,7 +496,22 @@ function assembleWholeHistory(
     usedTokens: requiredTokens + storyBookTokens + historyTokens,
     hitTokenLimit,
     historyCount: selectedHistory.length,
+    verbatimTokensAfterBoundary: totalVerbatimTokens,
+    usedMemoryTokens: 0,
+    activeChapterCount: 0,
   };
+}
+
+function findBoundaryOffsetInLog(
+  log: readonly LogEntry[],
+  lastChapter: IndexedMemoryChapter,
+  oldestLoadedIndex: number,
+): number {
+  for (let i = log.length - 1; i >= 0; i -= 1) {
+    if (log[i].id === lastChapter.endEntryId) return i;
+  }
+  if (lastChapter.endIndex < oldestLoadedIndex) return -1;
+  return Math.min(log.length - 1, lastChapter.endIndex - oldestLoadedIndex);
 }
 
 type EntryUnit = {
@@ -397,36 +549,7 @@ function countUnitTokens(unit: EntryUnit): number {
   return tokens;
 }
 
-export function countEntryTokens(entry: LogEntry): number {
-  return countUnitTokens(toEntryUnit(entry));
-}
-
-const recapTokenCache = new Map<string, number>();
-const RECAP_TOKEN_CACHE_LIMIT = 20_000;
-
-export function countRecapTokens(lines: readonly string[]): number {
-  if (lines.length === 0) return 0;
-  const text = lines.map((line) => `- ${line}`).join("\n");
-  let tokens = recapTokenCache.get(text);
-  if (tokens === undefined) {
-    tokens = countTokens(text) + 1;
-    if (recapTokenCache.size >= RECAP_TOKEN_CACHE_LIMIT) {
-      recapTokenCache.clear();
-    }
-    recapTokenCache.set(text, tokens);
-  }
-  return tokens;
-}
-
-let recapBlockOverhead: number | undefined;
-export function getRecapBlockOverhead(): number {
-  recapBlockOverhead ??= countMessageTokens([
-    { role: "system", content: formatRecapBlock([]) },
-  ]);
-  return recapBlockOverhead;
-}
-
-function isEmptyNarration(unit: EntryUnit): boolean {
+function isEmptyEntryUnit(unit: EntryUnit): boolean {
   return (
     unit.role === "assistant" &&
     (unit.content === "..." || unit.content.trim() === "")
@@ -454,13 +577,106 @@ function joinVerbatimUnits(units: EntryUnit[]): ChatMessage[] {
   return messages.map(({ role, content }) => ({ role, content }));
 }
 
-type RecapUnit = { lines: readonly string[]; tokens: number };
-
-function assembleWithRecaps(
+function expandFittingChapters(
   params: AssembleContextMessagesParams,
   base: BaseCards,
-  options: RecapContextOptions,
-): (HistoryAssembly & { needsOlderRecaps: boolean }) | null {
+  options: StoryMemoryContextOptions,
+): { activeCount: number; wholeIfAllExpanded: HistoryAssembly | null } {
+  const { log, storyCards, promptBudget, includeLogEntry } = params;
+  const oldestLoadedIndex = options.oldestLoadedIndex ?? 0;
+  const chapters = options.chapters;
+  const historyLimit = promptBudget - base.requiredTokens;
+  const historyBudget = Math.max(0, historyLimit - base.storyBookTokens);
+  const memoryCap = Math.floor(options.share * historyBudget);
+
+  let activeCount = chapters.length;
+  let currentStartOffset =
+    findBoundaryOffsetInLog(log, chapters[activeCount - 1], oldestLoadedIndex) +
+    1;
+
+  const matchedIds = new Set(base.includedCardIds);
+  let matchedCards = [...base.includedCards];
+  let matchedStoryBookTokens = base.storyBookTokens;
+  let verbatimTokens = 0;
+
+  const addEntries = (slice: readonly LogEntry[]) => {
+    const filtered = includeLogEntry ? slice.filter(includeLogEntry) : slice;
+    for (const entry of filtered) {
+      const unit = toEntryUnit(entry);
+      if (isEmptyEntryUnit(unit)) continue;
+      verbatimTokens += countUnitTokens(unit) + (verbatimTokens > 0 ? 1 : 0);
+      const newCards = collectCardsForText(unit.content, storyCards).filter(
+        (card) => !matchedIds.has(card.id),
+      );
+      if (newCards.length > 0) {
+        newCards.forEach((card) => matchedIds.add(card.id));
+        matchedCards = storyCards.filter((card) => matchedIds.has(card.id));
+        matchedStoryBookTokens = countStoryBookTokens(matchedCards);
+      }
+    }
+  };
+
+  addEntries(log.slice(currentStartOffset));
+
+  while (activeCount > 0) {
+    const candidate = chapters[activeCount - 1];
+    if (candidate.startIndex < oldestLoadedIndex) break;
+    const candidateStartOffset =
+      activeCount === 1 && oldestLoadedIndex === 0
+        ? 0
+        : candidate.startIndex - oldestLoadedIndex;
+    if (candidateStartOffset < 0 || candidateStartOffset > currentStartOffset) {
+      break;
+    }
+
+    if (activeCount === 1) {
+      const whole = assembleWholeHistory(params, selectBaseCards(params));
+      if (!whole.hitTokenLimit) {
+        return { activeCount: 0, wholeIfAllExpanded: whole };
+      }
+      break;
+    }
+
+    const prevTokens = verbatimTokens;
+    const prevStoryBookTokens = matchedStoryBookTokens;
+    const prevIds = new Set(matchedIds);
+    const prevCards = matchedCards;
+
+    addEntries(log.slice(candidateStartOffset, currentStartOffset));
+    const remainingMemoryTokens = Math.min(
+      memoryCap,
+      countMemoryChaptersTotalTokens(chapters.slice(0, activeCount - 1)),
+    );
+    if (
+      matchedStoryBookTokens + verbatimTokens + remainingMemoryTokens >
+      historyLimit
+    ) {
+      verbatimTokens = prevTokens;
+      matchedStoryBookTokens = prevStoryBookTokens;
+      matchedIds.clear();
+      prevIds.forEach((id) => matchedIds.add(id));
+      matchedCards = prevCards;
+      break;
+    }
+
+    currentStartOffset = candidateStartOffset;
+    activeCount -= 1;
+  }
+
+  return { activeCount, wholeIfAllExpanded: null };
+}
+
+function assembleWithMemory(
+  params: AssembleContextMessagesParams,
+  base: BaseCards,
+  options: StoryMemoryContextOptions,
+): HistoryAssembly {
+  const expanded = expandFittingChapters(params, base, options);
+  if (expanded.wholeIfAllExpanded) {
+    return expanded.wholeIfAllExpanded;
+  }
+
+  const activeChapters = options.chapters.slice(0, expanded.activeCount);
   const {
     log,
     storyCards,
@@ -470,52 +686,48 @@ function assembleWithRecaps(
     promptBudget,
     includeLogEntry,
   } = params;
-  const effectiveLog = includeLogEntry ? log.filter(includeLogEntry) : log;
+  const oldestLoadedIndex = options.oldestLoadedIndex ?? 0;
+  const lastChapter = activeChapters[activeChapters.length - 1];
+  const boundaryOffset = findBoundaryOffsetInLog(
+    log,
+    lastChapter,
+    oldestLoadedIndex,
+  );
+  const rawVerbatim = log.slice(boundaryOffset + 1);
+  const effectiveVerbatim = includeLogEntry
+    ? rawVerbatim.filter(includeLogEntry)
+    : rawVerbatim;
+  const verbatimUnits = effectiveVerbatim
+    .map(toEntryUnit)
+    .filter((unit) => !isEmptyEntryUnit(unit));
 
-  let boundary = -1;
-  for (let i = effectiveLog.length - 1; i >= 0; i--) {
-    const entry = effectiveLog[i];
-    if (isRecapPassage(entry) && readRecap(entry) !== undefined) {
-      boundary = i;
-      break;
-    }
-  }
-  const older = options.older ?? [];
-  if (boundary === -1 && older.length === 0) return null;
-
-  const recapUnits: RecapUnit[] = [];
-  for (let i = boundary; i >= 0; i--) {
-    const entry = effectiveLog[i];
-    if (!isRecapPassage(entry)) continue;
-    const lines = readRecap(entry);
-    if (lines?.length) {
-      recapUnits.push({ lines, tokens: countRecapTokens(lines) });
-    }
-  }
-  for (const stored of older) {
-    if (stored.lines.length) {
-      recapUnits.push({
-        lines: stored.lines,
-        tokens: countRecapTokens(stored.lines),
-      });
-    }
-  }
+  const chapterUnits = [...activeChapters]
+    .reverse()
+    .map((chapter) => ({
+      chapter,
+      tokens: countMemoryChapterTokens(chapter.text),
+    }))
+    .filter((unit) => unit.tokens > 0);
 
   const { requiredTokens, includedCardIds } = base;
   let { includedCards, storyBookTokens } = base;
   const historyLimit = promptBudget - requiredTokens;
   const historyBudget = Math.max(0, historyLimit - storyBookTokens);
-  const blockOverhead = getRecapBlockOverhead();
+  const blockOverhead = getMemoryBlockOverhead();
 
-  const reserveTarget = Math.floor(options.share * historyBudget);
-  let availableRecapTokens = recapUnits.length > 0 ? blockOverhead : 0;
-  for (const unit of recapUnits) {
-    if (availableRecapTokens >= reserveTarget) break;
-    availableRecapTokens += unit.tokens;
+  const memoryCap = Math.floor(options.share * historyBudget);
+  let availableMemoryTokens = chapterUnits.length > 0 ? blockOverhead : 0;
+  for (const unit of chapterUnits) {
+    if (availableMemoryTokens >= memoryCap) break;
+    availableMemoryTokens += unit.tokens;
   }
-  const reserve = Math.min(reserveTarget, availableRecapTokens);
+  const reserve = Math.min(memoryCap, availableMemoryTokens);
 
-  const admitCards = (text: string, historyTokens: number, limit: number) => {
+  const admitVerbatimWithCards = (
+    text: string,
+    historyTokens: number,
+    limit: number,
+  ) => {
     const newCards = collectCardsForText(text, storyCards).filter(
       (card) => !includedCardIds.has(card.id),
     );
@@ -532,52 +744,51 @@ function assembleWithRecaps(
     return true;
   };
 
-  const verbatimCandidates: EntryUnit[] = [];
-  for (let i = effectiveLog.length - 1; i > boundary; i--) {
-    const unit = toEntryUnit(effectiveLog[i]);
-    if (!isEmptyNarration(unit)) verbatimCandidates.push(unit);
-  }
+  let verbatimTokensAfterBoundary = 0;
+  const verbatimCandidates = [...verbatimUnits].reverse().map((unit) => {
+    const tokens = countUnitTokens(unit);
+    verbatimTokensAfterBoundary += tokens;
+    return { unit, tokens };
+  });
 
   const selectedVerbatim: EntryUnit[] = [];
-  const selectedRecaps: RecapUnit[] = [];
+  const selectedChapters: IndexedMemoryChapter[] = [];
   let verbatimTokens = 0;
-  let recapTokens = 0;
+  let memoryTokens = 0;
   let nextVerbatim = 0;
 
   const fillVerbatim = (limit: number) => {
     while (nextVerbatim < verbatimCandidates.length) {
-      const unit = verbatimCandidates[nextVerbatim];
-      const tokens =
-        countUnitTokens(unit) + (selectedVerbatim.length > 0 ? 1 : 0);
+      const { unit, tokens } = verbatimCandidates[nextVerbatim];
+      const stepTokens = tokens + (selectedVerbatim.length > 0 ? 1 : 0);
       if (
-        !admitCards(unit.content, verbatimTokens + recapTokens + tokens, limit)
+        !admitVerbatimWithCards(
+          unit.content,
+          verbatimTokens + memoryTokens + stepTokens,
+          limit,
+        )
       ) {
         return;
       }
       selectedVerbatim.unshift(unit);
-      verbatimTokens += tokens;
+      verbatimTokens += stepTokens;
       nextVerbatim += 1;
     }
   };
 
   fillVerbatim(historyLimit - reserve);
 
-  let recapsExhausted = true;
-  for (const unit of recapUnits) {
+  for (const unit of chapterUnits) {
     const tokens =
-      unit.tokens + (selectedRecaps.length === 0 ? blockOverhead : 0);
+      unit.tokens + (selectedChapters.length === 0 ? blockOverhead : 0);
     if (
-      !admitCards(
-        unit.lines.join(" "),
-        verbatimTokens + recapTokens + tokens,
-        historyLimit,
-      )
+      storyBookTokens + verbatimTokens + memoryTokens + tokens >
+      historyLimit
     ) {
-      recapsExhausted = false;
       break;
     }
-    selectedRecaps.unshift(unit);
-    recapTokens += tokens;
+    selectedChapters.unshift(unit.chapter);
+    memoryTokens += tokens;
   }
 
   fillVerbatim(historyLimit);
@@ -587,10 +798,10 @@ function assembleWithRecaps(
   if (storyBookContent) {
     messages.push({ role: "system", content: storyBookContent });
   }
-  if (selectedRecaps.length > 0) {
+  if (selectedChapters.length > 0) {
     messages.push({
       role: "system",
-      content: formatRecapBlock(selectedRecaps.flatMap((unit) => unit.lines)),
+      content: formatMemoryBlock(selectedChapters),
     });
   }
   messages.push(...joinVerbatimUnits(selectedVerbatim));
@@ -598,13 +809,16 @@ function assembleWithRecaps(
   messages.push(userMessage);
 
   const usedTokens =
-    requiredTokens + storyBookTokens + verbatimTokens + recapTokens;
+    requiredTokens + storyBookTokens + verbatimTokens + memoryTokens;
   return {
     messages,
     usedTokens,
-    hitTokenLimit: nextVerbatim < verbatimCandidates.length,
-    historyCount: selectedVerbatim.length,
-    needsOlderRecaps:
-      recapsExhausted && promptBudget - usedTokens > blockOverhead,
+    hitTokenLimit:
+      nextVerbatim < verbatimCandidates.length ||
+      selectedChapters.length < chapterUnits.length,
+    historyCount: selectedVerbatim.length + selectedChapters.length,
+    verbatimTokensAfterBoundary,
+    usedMemoryTokens: memoryTokens,
+    activeChapterCount: activeChapters.length,
   };
 }

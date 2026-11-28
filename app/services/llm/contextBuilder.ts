@@ -4,7 +4,7 @@ import { useTaleStore } from "@/store/useTaleStore";
 import { getPromptComponentContent } from "@/lib/prompt-components";
 import { LLMModel, PromptComponentType } from "@/types";
 import { ensureDesiredLogEntriesLoaded } from "./contextAssembly";
-import { assembleStoryContext } from "./recapContext";
+import { assembleStoryContext } from "./memoryContext";
 
 export interface ContextBuildParams {
   model: LLMModel;
@@ -79,7 +79,7 @@ export async function buildContext(
   }
 
   const userMsg: ChatMessage = { role: "user", content: userMessage };
-  const assembled = await assembleStoryContext(
+  const assembled = assembleStoryContext(
     {
       log: effectiveLogSource,
       storyCards,
@@ -90,6 +90,7 @@ export async function buildContext(
     },
     {
       taleId: taleState.id,
+      memoryChapters: taleState.memoryChapters,
       oldestLoadedIndex: taleState.oldestLoadedIndex,
       isNarrator: false,
     },

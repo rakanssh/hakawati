@@ -7,6 +7,7 @@ import {
   insertPassages,
   rewritePassage,
   toLogEntry,
+  updateMemoryChapter,
   withTaleWrites,
   type NewPassage,
 } from "../tale-edits";
@@ -51,7 +52,7 @@ export function createTaleTools(
     defineTool({
       name: "edit_tale",
       description:
-        "Change a tale's setup: name, description, plot, author's note, AI instructions, mode, story cards, and in Game Master mode its stats and inventory. Leave out what stays the same; an empty string clears plot or author's note, or puts back the default AI instructions. Add many cards over several calls.",
+        "Change a tale's setup: name, description, plot, author's note, AI instructions, mode, story cards, story memory summaries, and in Game Master mode its stats and inventory. Leave out what stays the same; an empty string clears plot or author's note, or puts back the default AI instructions. Add many cards over several calls.",
       parameters: objectSchema({
         ...taleIdProperty,
         name: { type: "string" },
@@ -61,6 +62,18 @@ export function createTaleTools(
         authorNote: { type: "string" },
         aiInstructions: AI_INSTRUCTIONS_PROPERTY,
         cards: { type: "array", items: CARD_OP_SCHEMA },
+        storyMemory: {
+          type: "array",
+          description: "Update story memory chapter summaries by id.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              text: { type: "string" },
+            },
+            required: ["id", "text"],
+          },
+        },
         stats: { type: "array", items: STAT_OP_SCHEMA },
         items: {
           type: "array",
@@ -73,13 +86,15 @@ export function createTaleTools(
         if (name !== undefined && !name.trim())
           throw new Error("name cannot be empty.");
         const cards = opList(args.cards, "cards");
+        const memoryOps = opList(args.storyMemory, "storyMemory");
         const stats = opList(args.stats, "stats");
         const items = opList(args.items, "items");
         let addedCards: Array<{ id: string; title: string }> = [];
         let addedItems: Array<{ id: string; name: string }> = [];
-        const changes = await withTaleWrites(signal, async () =>
-          record(
-            await editTaleSetup(taleIdFor(args, context), (tale) => {
+        const taleId = taleIdFor(args, context);
+        const changes = await withTaleWrites(signal, async () => {
+          const setupChanges = record(
+            await editTaleSetup(taleId, (tale) => {
               if (name !== undefined) tale.setField("name", name.trim());
               const description = optionalString(args.description);
               if (description !== undefined)
@@ -101,8 +116,20 @@ export function createTaleTools(
               applyStatOps(tale, stats);
               addedItems = applyItemOps(tale, items);
             }),
-          ),
-        );
+          );
+          const memoryChanges: AssistantChange[] = [];
+          for (const op of memoryOps) {
+            const chapterId = required(op, "id");
+            const chapterText = required(op, "text");
+            const change = await updateMemoryChapter(
+              taleId,
+              chapterId,
+              chapterText,
+            );
+            if (change) memoryChanges.push(...record([change]));
+          }
+          return [...setupChanges, ...memoryChanges];
+        });
         return {
           changed: changes.length,
           ...(addedCards.length ? { addedCards } : {}),

@@ -19,9 +19,9 @@ import {
   ResponseMode,
 } from "@/types";
 import { toast } from "sonner";
-import { isFailedReplyPlaceholder } from "@/lib/recaps";
+import { isFailedReplyPlaceholder } from "@/lib/story-memory";
 import { ensureDesiredLogEntriesLoaded, injectMode } from "./contextAssembly";
-import { assembleStoryContext } from "./recapContext";
+import { assembleStoryContext } from "./memoryContext";
 
 interface BuildMessageParams {
   log: LogEntry[];
@@ -158,7 +158,7 @@ ${inventoryBlock}
     break;
   }
 
-  const assembled = await assembleStoryContext(
+  const assembled = assembleStoryContext(
     {
       log: effectiveLogSource,
       storyCards,
@@ -187,6 +187,7 @@ ${inventoryBlock}
     },
     {
       taleId: taleState.id,
+      memoryChapters: taleState.memoryChapters,
       oldestLoadedIndex: taleState.oldestLoadedIndex,
       isNarrator: true,
     },

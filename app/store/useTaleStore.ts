@@ -9,7 +9,15 @@ import { Stat } from "@/types/stats.type";
 import { nanoid } from "nanoid";
 import { v4 as uuidv4 } from "uuid";
 import { getActiveStorytellerPrompt } from "@/prompts";
-import { canApplyRecap, patchLogEntry, type RecapWrite } from "@/lib/recaps";
+import {
+  canApplyMemoryWrite,
+  findEnclosingChapter,
+  isMeaningfulTextChange,
+  readMemory,
+  toIndexedChapter,
+  type IndexedMemoryChapter,
+  type MemoryWrite,
+} from "@/lib/story-memory";
 
 import { create } from "zustand";
 
@@ -26,6 +34,7 @@ export interface TaleStoreType {
   gameMode: GameMode;
   inventory: Item[];
   log: LogEntry[];
+  memoryChapters: IndexedMemoryChapter[];
   undoStack: LogEntry[];
   storyCards: StoryCard[];
   description: string;
@@ -49,7 +58,11 @@ export interface TaleStoreType {
   restoreLogEntry: (log: LogEntry) => void;
   removeLastLogEntry: () => void;
   updateLogEntry: (id: string, updates: Partial<LogEntry>) => void;
-  applyRecaps: (writes: RecapWrite[]) => void;
+  setMemoryChapters: (chapters: IndexedMemoryChapter[]) => void;
+  applyMemoryWrites: (
+    writes: MemoryWrite[],
+    resolvedIndices?: Map<string, { startIndex: number; endIndex: number }>,
+  ) => void;
   modifyStat: (name: string, value: number) => void;
   addToStats: (stat: Stat) => void;
   removeFromStats: (name: string) => void;
@@ -316,6 +329,7 @@ export const useTaleStore = create<TaleStoreType>()((set) => ({
   ],
   inventory: [],
   log: [],
+  memoryChapters: [],
   undoStack: [],
   addLog: (log: LogEntry) =>
     set((state) => {
@@ -350,30 +364,122 @@ export const useTaleStore = create<TaleStoreType>()((set) => ({
       return {
         ...stateChanges,
         log: state.log.slice(0, -1),
+        memoryChapters: state.memoryChapters.filter(
+          (chapter) => chapter.endEntryId !== lastEntry.id,
+        ),
         totalLogCount: newTotalLogCount,
         oldestLoadedIndex: newOldestLoadedIndex,
         undoStack: [],
       };
     }),
   updateLogEntry: (id, updates) =>
-    set((state) => ({
-      log: state.log.map((entry) =>
-        entry.id === id
-          ? { ...patchLogEntry(entry, updates), _tokenCount: undefined }
-          : entry,
-      ),
-    })),
-  applyRecaps: (writes) =>
     set((state) => {
+      const targetOffset = state.log.findIndex((entry) => entry.id === id);
+      if (targetOffset < 0) return {};
+      const previousEntry = state.log[targetOffset];
+      const textChanged = isMeaningfulTextChange(
+        previousEntry.text,
+        updates.text,
+      );
+      const enclosing =
+        textChanged && !("memory" in updates)
+          ? findEnclosingChapter(
+              state.memoryChapters,
+              state.oldestLoadedIndex + targetOffset,
+            )
+          : undefined;
+      const markStaleId =
+        enclosing && !enclosing.stale ? enclosing.endEntryId : null;
+
+      const log = state.log.map((entry) => {
+        let next =
+          entry.id === id
+            ? { ...entry, ...updates, _tokenCount: undefined }
+            : entry;
+        if (markStaleId && next.id === markStaleId) {
+          const memory = readMemory(next);
+          if (memory && !memory.stale) {
+            next = { ...next, memory: { ...memory, stale: true } };
+          }
+        }
+        return next;
+      });
+
+      const memoryChapters = markStaleId
+        ? state.memoryChapters.map((chapter) =>
+            chapter.endEntryId === markStaleId
+              ? { ...chapter, stale: true }
+              : chapter,
+          )
+        : state.memoryChapters;
+
+      return { log, memoryChapters };
+    }),
+  setMemoryChapters: (memoryChapters) => set({ memoryChapters }),
+  applyMemoryWrites: (writes, resolvedIndices) =>
+    set((state) => {
+      if (writes.length === 0) return {};
       const byId = new Map(writes.map((write) => [write.entryId, write]));
-      let changed = false;
+      const loadedIndexById = new Map<string, number>();
+      state.log.forEach((entry, offset) =>
+        loadedIndexById.set(entry.id, state.oldestLoadedIndex + offset),
+      );
+      const existingByEndId = new Map(
+        state.memoryChapters.map((chapter) => [chapter.endEntryId, chapter]),
+      );
+
+      let logChanged = false;
       const log = state.log.map((entry) => {
         const write = byId.get(entry.id);
-        if (!write || !canApplyRecap(entry, write)) return entry;
-        changed = true;
-        return { ...entry, recap: write.lines };
+        if (!write || !canApplyMemoryWrite(entry, write)) return entry;
+        logChanged = true;
+        if (write.next === undefined) {
+          const { memory: _omit, ...rest } = entry;
+          return rest;
+        }
+        return { ...entry, memory: write.next };
       });
-      return changed ? { log } : {};
+
+      const nextChapterMap = new Map(existingByEndId);
+      let chaptersChanged = false;
+      for (const write of writes) {
+        const loadedEntry = state.log.find(
+          (entry) => entry.id === write.entryId,
+        );
+        if (loadedEntry && !canApplyMemoryWrite(loadedEntry, write)) {
+          continue;
+        }
+        if (write.next === undefined) {
+          if (nextChapterMap.delete(write.entryId)) chaptersChanged = true;
+          continue;
+        }
+        const existing = existingByEndId.get(write.entryId);
+        const hint = resolvedIndices?.get(write.entryId);
+        const endIndex =
+          hint?.endIndex ??
+          loadedIndexById.get(write.entryId) ??
+          existing?.endIndex;
+        if (endIndex === undefined) continue;
+        const startIndex =
+          hint?.startIndex ??
+          loadedIndexById.get(write.next.fromId) ??
+          existing?.startIndex ??
+          endIndex;
+        nextChapterMap.set(
+          write.entryId,
+          toIndexedChapter(write.entryId, endIndex, startIndex, write.next),
+        );
+        chaptersChanged = true;
+      }
+
+      if (!logChanged && !chaptersChanged) return {};
+      const memoryChapters = [...nextChapterMap.values()].sort(
+        (a, b) => a.endIndex - b.endIndex,
+      );
+      return {
+        ...(logChanged ? { log } : {}),
+        ...(chaptersChanged ? { memoryChapters } : {}),
+      };
     }),
   modifyStat: (name: string, value: number) =>
     set((state) => ({
@@ -443,6 +549,7 @@ export const useTaleStore = create<TaleStoreType>()((set) => ({
       ],
       inventory: [],
       log: [],
+      memoryChapters: [],
       undoStack: [],
     }),
   undo: () => {
@@ -459,6 +566,9 @@ export const useTaleStore = create<TaleStoreType>()((set) => ({
       return {
         ...stateChanges,
         log: nextLog,
+        memoryChapters: state.memoryChapters.filter(
+          (chapter) => chapter.endEntryId !== lastLog.id,
+        ),
         totalLogCount: newTotalLogCount,
         oldestLoadedIndex: Math.min(
           state.oldestLoadedIndex,
@@ -475,15 +585,38 @@ export const useTaleStore = create<TaleStoreType>()((set) => ({
       const stateChanges = redoEntryActions(state, lastUndone);
       const nextLog = [...state.log, lastUndone];
       const newTotalLogCount = state.totalLogCount + 1;
+      const newOldestLoadedIndex = Math.min(
+        state.oldestLoadedIndex,
+        Math.max(0, newTotalLogCount - nextLog.length),
+      );
+      const restoredMemory = readMemory(lastUndone);
+      let memoryChapters = state.memoryChapters;
+      if (restoredMemory) {
+        const endIndex = newOldestLoadedIndex + nextLog.length - 1;
+        const fromOffset = nextLog.findIndex(
+          (entry) => entry.id === restoredMemory.fromId,
+        );
+        const prev = state.memoryChapters.at(-1);
+        const startIndex =
+          fromOffset >= 0
+            ? newOldestLoadedIndex + fromOffset
+            : prev
+              ? Math.min(prev.endIndex + 1, endIndex)
+              : 0;
+        memoryChapters = [
+          ...state.memoryChapters.filter(
+            (chapter) => chapter.endEntryId !== lastUndone.id,
+          ),
+          toIndexedChapter(lastUndone.id, endIndex, startIndex, restoredMemory),
+        ].sort((a, b) => a.endIndex - b.endIndex);
+      }
 
       return {
         ...stateChanges,
         log: nextLog,
+        memoryChapters,
         totalLogCount: newTotalLogCount,
-        oldestLoadedIndex: Math.min(
-          state.oldestLoadedIndex,
-          Math.max(0, newTotalLogCount - nextLog.length),
-        ),
+        oldestLoadedIndex: newOldestLoadedIndex,
         undoStack: state.undoStack.slice(0, -1),
       };
     });

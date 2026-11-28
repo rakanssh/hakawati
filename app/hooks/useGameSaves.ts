@@ -315,6 +315,7 @@ export function useLoadTale() {
         stats: tale.stats,
         inventory: tale.inventory,
         log: tale.log,
+        memoryChapters: tale.memoryChapters,
         gameMode: tale.gameMode,
         undoStack: tale.undoStack,
         totalLogCount: tale.totalLogCount,

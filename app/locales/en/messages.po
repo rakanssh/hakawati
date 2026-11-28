@@ -114,7 +114,7 @@ msgstr "{foldedSteps, plural, one {# step} other {# steps}}"
 msgid "{inPrice} in · {outPrice} out per million"
 msgstr "{inPrice} in · {outPrice} out per million"
 
-#: app/components/assistant/change-list.tsx:271
+#: app/components/assistant/change-list.tsx:274
 msgid "{kept} changes were edited since, so they were kept."
 msgstr "{kept} changes were edited since, so they were kept."
 
@@ -162,6 +162,10 @@ msgstr "{used} of {limit}"
 msgid "© 2025 Rakan AlShammari"
 msgstr "© 2025 Rakan AlShammari"
 
+#: app/components/play/story-panel/story-memory-section.tsx:104
+msgid "~{tokens} tokens"
+msgstr "~{tokens} tokens"
+
 #: app/components/sidebar/stats-card.tsx:169
 msgid "0"
 msgstr "0"
@@ -190,7 +194,7 @@ msgstr "A sheet feeding out of a typewriter on an oak desk."
 msgid "A starship tablet against a night sky and a slowly turning red planet."
 msgstr "A starship tablet against a night sky and a slowly turning red planet."
 
-#: app/components/play/log/log-block-bubble.tsx:227
+#: app/components/play/log/log-block-bubble.tsx:210
 msgid "A stat or item change failed"
 msgstr "A stat or item change failed"
 
@@ -330,7 +334,7 @@ msgstr "Add tag"
 msgid "Add your API key"
 msgstr "Add your API key"
 
-#: app/components/assistant/change-list.tsx:132
+#: app/components/assistant/change-list.tsx:134
 msgid "Added {count} passages"
 msgstr "Added {count} passages"
 
@@ -339,7 +343,7 @@ msgstr "Added {count} passages"
 msgid "Added {name}"
 msgstr "Added {name}"
 
-#: app/components/assistant/change-list.tsx:132
+#: app/components/assistant/change-list.tsx:134
 msgid "Added a passage"
 msgstr "Added a passage"
 
@@ -369,7 +373,7 @@ msgstr "Address"
 msgid "AI"
 msgstr "AI"
 
-#: app/components/layout/settings/tale.tsx:62
+#: app/components/layout/settings/tale.tsx:63
 msgid "AI components"
 msgstr "AI components"
 
@@ -378,7 +382,7 @@ msgid "AI Components"
 msgstr "AI Components"
 
 #: app/components/layout/settings/advanced.tsx:55
-#: app/services/assistant/app-settings.ts:417
+#: app/services/assistant/app-settings.ts:394
 msgid "AI instructions"
 msgstr "AI instructions"
 
@@ -389,6 +393,7 @@ msgstr "AI Instructions still apply in Game Master mode; GM mechanics and tool b
 #: app/components/assistant/activity-chip.tsx:44
 #: app/components/layout/settings/ai-setup/index.tsx:216
 #: app/components/layout/settings/settings-modal.tsx:49
+#: app/components/play/story-panel/story-memory-section.tsx:334
 msgid "AI Setup"
 msgstr "AI Setup"
 
@@ -540,7 +545,8 @@ msgstr "Can’t find it? <0>Type a model id</0>"
 #: app/components/layout/settings/cloud-sync.tsx:1262
 #: app/components/layout/settings/cloud-sync.tsx:1310
 #: app/components/layout/settings/cloud-sync.tsx:1361
-#: app/components/play/log/recap-button.tsx:122
+#: app/components/play/story-panel/story-memory-section.tsx:166
+#: app/components/play/story-panel/story-memory-section.tsx:458
 #: app/components/prompt-components/PromptComponentsEditor.tsx:210
 #: app/components/quickstart/quickstart-wizard.tsx:169
 #: app/components/scenario/GenerateScenarioDialog.tsx:104
@@ -778,6 +784,10 @@ msgstr "Choose the mode that fits the kind of tale you want to generate."
 msgid "Choose the name shown on this device and in sync settings."
 msgstr "Choose the name shown on this device and in sync settings."
 
+#: app/components/play/story-panel/story-memory-section.tsx:464
+msgid "Clear"
+msgstr "Clear"
+
 #: app/pages/scenarios/home.tsx:558
 msgid "Clear filters"
 msgstr "Clear filters"
@@ -785,6 +795,14 @@ msgstr "Clear filters"
 #: app/components/question-input.tsx:46
 msgid "Clear input"
 msgstr "Clear input"
+
+#: app/components/play/story-panel/story-memory-section.tsx:367
+msgid "Clear story memory"
+msgstr "Clear story memory"
+
+#: app/components/play/story-panel/story-memory-section.tsx:448
+msgid "Clear story memory?"
+msgstr "Clear story memory?"
 
 #: app/components/assistant/change-list.tsx:84
 msgid "Cleared the AI instructions"
@@ -952,18 +970,18 @@ msgstr "Content"
 #: app/components/layout/settings/model.tsx:228
 #: app/components/play/story-panel/ai-tab.tsx:85
 #: app/components/play/story-panel/ai-tab.tsx:94
-#: app/services/assistant/app-settings.ts:339
+#: app/services/assistant/app-settings.ts:334
 msgid "Context window"
 msgstr "Context window"
 
 #. placeholder {0}: entry.chainIndex
-#: app/components/play/log/log-block-bubble.tsx:246
+#: app/components/play/log/log-block-bubble.tsx:229
 msgid "Continuation {0}"
 msgstr "Continuation {0}"
 
 #: app/components/play/log/recap-button.tsx:37
-msgid "Continuation {chainIndex}"
-msgstr "Continuation {chainIndex}"
+#~ msgid "Continuation {chainIndex}"
+#~ msgstr "Continuation {chainIndex}"
 
 #: app/components/assistant/hakawati-chat.tsx:684
 #: app/components/assistant/hakawati-chat.tsx:686
@@ -975,12 +993,12 @@ msgstr "Continuation {chainIndex}"
 #: app/components/play/play-input-controls.tsx:297
 #: app/pages/home/home.tsx:751
 #: app/pages/tales/home.tsx:287
-#: app/services/assistant/app-settings.ts:419
+#: app/services/assistant/app-settings.ts:396
 msgid "Continue"
 msgstr "Continue"
 
 #: app/components/layout/settings/advanced.tsx:59
-#: app/services/assistant/app-settings.ts:420
+#: app/services/assistant/app-settings.ts:397
 msgid "Continue author note"
 msgstr "Continue author note"
 
@@ -1330,7 +1348,7 @@ msgstr "Direct"
 
 #: app/components/layout/settings/game.tsx:218
 #: app/components/layout/settings/game.tsx:221
-#: app/services/assistant/app-settings.ts:319
+#: app/services/assistant/app-settings.ts:314
 msgid "Direction"
 msgstr "Direction"
 
@@ -1352,6 +1370,10 @@ msgstr "Disconnecting..."
 #: app/pages/scenarios/home.tsx:470
 msgid "Discover"
 msgstr "Discover"
+
+#: app/components/play/story-memory-banner.tsx:150
+msgid "Dismiss"
+msgstr "Dismiss"
 
 #: app/components/layout/server-announcement.tsx:169
 msgid "Dismiss announcement"
@@ -1384,8 +1406,15 @@ msgstr "Downloading the update…"
 msgid "Downloading update... ({0})"
 msgstr "Downloading update... ({0})"
 
+#: app/components/play/story-panel/story-memory-section.tsx:98
+msgid "Earlier"
+msgstr "Earlier"
+
+#: app/components/play/story-panel/story-memory-section.tsx:398
+msgid "Earlier passages aren't in memory yet."
+msgstr "Earlier passages aren't in memory yet."
+
 #: app/components/layout/settings/cloud-sync.tsx:1092
-#: app/components/play/log/recap-button.tsx:145
 #: app/components/storybook/StoryCard.tsx:110
 #: app/components/storybook/StoryCard.tsx:111
 #: app/pages/scenarios/details.tsx:279
@@ -1395,7 +1424,7 @@ msgid "Edit"
 msgstr "Edit"
 
 #: app/components/play/log/story-editor.tsx:82
-#: app/components/play/play-log-display.tsx:166
+#: app/components/play/play-log-display.tsx:229
 msgid "Edit entry"
 msgstr "Edit entry"
 
@@ -1417,6 +1446,10 @@ msgstr "Edit scenario"
 #: app/pages/scenarios/edit.tsx:218
 msgid "Edit Scenario"
 msgstr "Edit Scenario"
+
+#: app/components/play/story-panel/story-memory-section.tsx:140
+msgid "Edit summary"
+msgstr "Edit summary"
 
 #: app/components/layout/settings/advanced.tsx:344
 msgid "Edited"
@@ -1525,7 +1558,7 @@ msgstr "Failed to block publisher"
 msgid "Failed to check for updates."
 msgstr "Failed to check for updates."
 
-#: app/pages/play/play.tsx:109
+#: app/pages/play/play.tsx:115
 msgid "Failed to generate narration audio."
 msgstr "Failed to generate narration audio."
 
@@ -1648,7 +1681,7 @@ msgstr "Fixed"
 #: app/components/layout/settings/game.tsx:242
 #: app/components/layout/settings/game.tsx:293
 #: app/components/play/story-panel/display-tab.tsx:71
-#: app/services/assistant/app-settings.ts:262
+#: app/services/assistant/app-settings.ts:257
 msgid "Font"
 msgstr "Font"
 
@@ -1663,7 +1696,7 @@ msgstr "Free"
 
 #: app/components/layout/settings/model.tsx:140
 #: app/components/layout/settings/model.tsx:149
-#: app/services/assistant/app-settings.ts:398
+#: app/services/assistant/app-settings.ts:375
 msgid "Frequency penalty"
 msgstr "Frequency penalty"
 
@@ -1679,7 +1712,7 @@ msgstr "From a device that’s already unlocked"
 msgid "From Hakawati"
 msgstr "From Hakawati"
 
-#: app/components/layout/settings/tale.tsx:46
+#: app/components/layout/settings/tale.tsx:47
 #: app/components/scenario/GameModeField.tsx:22
 #: app/pages/home/home.tsx:235
 #: app/pages/scenarios/details.tsx:257
@@ -1691,7 +1724,7 @@ msgid "Game Master (GM)"
 msgstr "Game Master (GM)"
 
 #: app/components/layout/settings/advanced.tsx:61
-#: app/services/assistant/app-settings.ts:418
+#: app/services/assistant/app-settings.ts:395
 msgid "Game Master mechanics"
 msgstr "Game Master mechanics"
 
@@ -1835,7 +1868,7 @@ msgstr "High"
 #: app/components/layout/settings/game.tsx:181
 #: app/components/play/story-panel/display-tab.tsx:75
 #: app/components/play/story-panel/display-tab.tsx:79
-#: app/services/assistant/app-settings.ts:283
+#: app/services/assistant/app-settings.ts:278
 msgid "Highlight the latest passage"
 msgstr "Highlight the latest passage"
 
@@ -1890,6 +1923,10 @@ msgstr "If the tool requires auth, look up how to generate a key (Ollama require
 msgid "Import"
 msgstr "Import"
 
+#: app/components/play/story-panel/story-memory-section.tsx:117
+msgid "In context"
+msgstr "In context"
+
 #: app/pages/scenarios/home.tsx:156
 msgid "In review"
 msgstr "In review"
@@ -1898,8 +1935,7 @@ msgstr "In review"
 msgid "In the LICENSES folder that comes with the app"
 msgstr "In the LICENSES folder that comes with the app"
 
-#: app/components/play/log/log-block-bubble.tsx:244
-#: app/components/play/log/recap-button.tsx:35
+#: app/components/play/log/log-block-bubble.tsx:227
 msgid "Initial"
 msgstr "Initial"
 
@@ -1947,7 +1983,7 @@ msgstr "Instructions"
 #: app/components/layout/settings/game.tsx:154
 #: app/components/play/story-panel/display-tab.tsx:62
 #: app/components/play/story-panel/display-tab.tsx:67
-#: app/services/assistant/app-settings.ts:253
+#: app/services/assistant/app-settings.ts:248
 msgid "Interface size"
 msgstr "Interface size"
 
@@ -2009,7 +2045,7 @@ msgstr "Key saved · ends {tail}"
 #: app/components/layout/settings/game.tsx:209
 #: app/components/layout/settings/game.tsx:273
 #: app/components/layout/settings/game.tsx:295
-#: app/services/assistant/app-settings.ts:304
+#: app/services/assistant/app-settings.ts:299
 msgid "Language"
 msgstr "Language"
 
@@ -2071,7 +2107,7 @@ msgstr "Load {title}"
 msgid "Load more"
 msgstr "Load more"
 
-#: app/pages/play/play.tsx:309
+#: app/pages/play/play.tsx:336
 msgid "Loading adventure..."
 msgstr "Loading adventure..."
 
@@ -2081,7 +2117,7 @@ msgstr "Loading adventure..."
 msgid "Loading models…"
 msgstr "Loading models…"
 
-#: app/components/play/play-log-display.tsx:105
+#: app/components/play/play-log-display.tsx:161
 msgid "Loading older entries..."
 msgstr "Loading older entries..."
 
@@ -2224,7 +2260,7 @@ msgstr "Max"
 #: app/components/layout/settings/model.tsx:244
 #: app/components/play/story-panel/ai-tab.tsx:102
 #: app/components/play/story-panel/ai-tab.tsx:111
-#: app/services/assistant/app-settings.ts:354
+#: app/services/assistant/app-settings.ts:349
 msgid "Max output tokens"
 msgstr "Max output tokens"
 
@@ -2258,7 +2294,7 @@ msgstr "Microphone access is turned off for Hakawati. Allow it in your device se
 
 #: app/components/layout/settings/model.tsx:112
 #: app/components/layout/settings/model.tsx:121
-#: app/services/assistant/app-settings.ts:396
+#: app/services/assistant/app-settings.ts:373
 msgid "Min P"
 msgstr "Min P"
 
@@ -2275,8 +2311,8 @@ msgstr "Minimize"
 msgid "Missing settings: {0}. Configure your API in Settings."
 msgstr "Missing settings: {0}. Configure your API in Settings."
 
-#: app/components/layout/settings/tale.tsx:36
-#: app/components/layout/settings/tale.tsx:39
+#: app/components/layout/settings/tale.tsx:37
+#: app/components/layout/settings/tale.tsx:40
 msgid "Mode"
 msgstr "Mode"
 
@@ -2309,8 +2345,8 @@ msgid "Models appear once you’re signed in"
 msgstr "Models appear once you’re signed in"
 
 #: app/components/layout/settings/story-recap-rows.tsx:37
-msgid "More recap settings"
-msgstr "More recap settings"
+#~ msgid "More recap settings"
+#~ msgstr "More recap settings"
 
 #: app/components/layout/settings/model.tsx:72
 msgid "More sampling"
@@ -2343,8 +2379,8 @@ msgstr "Name"
 msgid "NanoGPT"
 msgstr "NanoGPT"
 
-#: app/components/play/log/log-block-bubble.tsx:129
-#: app/components/play/log/log-block-bubble.tsx:139
+#: app/components/play/log/log-block-bubble.tsx:115
+#: app/components/play/log/log-block-bubble.tsx:125
 #: app/components/play/log/log-entry-bubble.tsx:76
 #: app/components/play/log/log-entry-bubble.tsx:86
 msgid "Narrate section"
@@ -2541,8 +2577,8 @@ msgid "Not synced"
 msgstr "Not synced"
 
 #: app/components/play/log/recap-button.tsx:113
-msgid "Nothing kept"
-msgstr "Nothing kept"
+#~ msgid "Nothing kept"
+#~ msgstr "Nothing kept"
 
 #: app/components/sidebar/inventory-card.tsx:69
 #: app/components/sidebar/stats-card.tsx:81
@@ -2568,6 +2604,14 @@ msgstr "Off for this device"
 msgid "Off-white with a teal accent."
 msgstr "Off-white with a teal accent."
 
+#: app/components/play/story-memory-banner.tsx:125
+#~ msgid "Older passages no longer fit the context window. Summarizing keeps all your story text and helps the AI remember earlier events."
+#~ msgstr "Older passages no longer fit the context window. Summarizing keeps all your story text and helps the AI remember earlier events."
+
+#: app/components/play/story-panel/story-memory-section.tsx:382
+#~ msgid "Older stretches of the story will be summarized here once the context window fills."
+#~ msgstr "Older stretches of the story will be summarized here once the context window fills."
+
 #: app/components/layout/settings/ai-setup/add-connection.tsx:38
 msgid "Ollama, LM Studio, KoboldCpp…"
 msgstr "Ollama, LM Studio, KoboldCpp…"
@@ -2580,7 +2624,7 @@ msgstr "On"
 msgid "On for this device"
 msgstr "On for this device"
 
-#: app/components/assistant/change-list.tsx:270
+#: app/components/assistant/change-list.tsx:273
 msgid "One change was edited since, so it was kept."
 msgstr "One change was edited since, so it was kept."
 
@@ -2662,6 +2706,10 @@ msgstr "Orbit"
 msgid "Other"
 msgstr "Other"
 
+#: app/components/play/story-panel/story-memory-section.tsx:113
+msgid "Outdated"
+msgstr "Outdated"
+
 #. placeholder {0}: Math.max(1, Math.ceil(total / limit) || 1)
 #: app/pages/scenarios/home.tsx:690
 #: app/pages/tales/home.tsx:397
@@ -2676,13 +2724,17 @@ msgstr "Paired"
 msgid "Pairing was cancelled."
 msgstr "Pairing was cancelled."
 
+#: app/components/play/story-panel/story-memory-section.tsx:100
+msgid "Part {partNumber}"
+msgstr "Part {partNumber}"
+
 #: app/components/play/tts-player.tsx:52
 msgid "Pause narration"
 msgstr "Pause narration"
 
 #: app/components/layout/settings/story-recap-rows.tsx:51
-msgid "Percent of the story history"
-msgstr "Percent of the story history"
+#~ msgid "Percent of the story history"
+#~ msgstr "Percent of the story history"
 
 #: app/components/layout/settings/cloud-sync.tsx:909
 msgid "Personal"
@@ -2751,7 +2803,7 @@ msgstr "Popular"
 
 #: app/components/layout/settings/model.tsx:154
 #: app/components/layout/settings/model.tsx:163
-#: app/services/assistant/app-settings.ts:399
+#: app/services/assistant/app-settings.ts:376
 msgid "Presence penalty"
 msgstr "Presence penalty"
 
@@ -2910,7 +2962,7 @@ msgstr "Read full description"
 
 #: app/components/layout/settings/ai-setup/role-page.tsx:243
 #: app/components/layout/settings/ai-setup/role-page.tsx:247
-#: app/services/assistant/app-settings.ts:331
+#: app/services/assistant/app-settings.ts:326
 msgid "Read new narration aloud"
 msgstr "Read new narration aloud"
 
@@ -2946,8 +2998,8 @@ msgstr "Ready to start your tale?"
 #: app/components/play/log/recap-button.tsx:100
 #: app/components/play/log/recap-button.tsx:185
 #: app/components/play/log/recap-button.tsx:204
-msgid "Recap"
-msgstr "Recap"
+#~ msgid "Recap"
+#~ msgstr "Recap"
 
 #: app/components/assistant/hakawati-chat.tsx:455
 msgid "Recap the story so far"
@@ -2979,13 +3031,16 @@ msgstr "Recovery key"
 
 #: app/components/play/log/log-control.tsx:203
 #: app/components/play/log/log-control.tsx:207
-#: app/components/play/log/recap-button.tsx:137
 msgid "Redo"
 msgstr "Redo"
 
 #: app/components/play/log/log-control.tsx:212
 msgid "Redo (Ctrl+Y)"
 msgstr "Redo (Ctrl+Y)"
+
+#: app/components/play/story-panel/story-memory-section.tsx:129
+msgid "Redo summary"
+msgstr "Redo summary"
 
 #: app/components/layout/model-select.tsx:182
 #: app/components/layout/model-select.tsx:249
@@ -3045,7 +3100,7 @@ msgstr "Removed"
 msgid "Removed “{first}” from the cloud"
 msgstr "Removed “{first}” from the cloud"
 
-#: app/components/assistant/change-list.tsx:140
+#: app/components/assistant/change-list.tsx:142
 msgid "Removed {count} passages"
 msgstr "Removed {count} passages"
 
@@ -3058,7 +3113,7 @@ msgstr "Removed {count} tales from the cloud"
 msgid "Removed {name}"
 msgstr "Removed {name}"
 
-#: app/components/assistant/change-list.tsx:140
+#: app/components/assistant/change-list.tsx:142
 msgid "Removed a passage"
 msgstr "Removed a passage"
 
@@ -3077,7 +3132,7 @@ msgstr "Renamed the tale"
 
 #: app/components/layout/settings/model.tsx:168
 #: app/components/layout/settings/model.tsx:177
-#: app/services/assistant/app-settings.ts:402
+#: app/services/assistant/app-settings.ts:379
 msgid "Repetition penalty"
 msgstr "Repetition penalty"
 
@@ -3240,7 +3295,7 @@ msgstr "Sampling"
 #: app/components/layout/settings/ai-setup/connection-page.tsx:369
 #: app/components/layout/settings/ai-setup/connection-page.tsx:437
 #: app/components/layout/settings/cloud-sync.tsx:1320
-#: app/components/play/log/recap-button.tsx:125
+#: app/components/play/story-panel/story-memory-section.tsx:174
 #: app/components/ui/inventory-item.tsx:77
 #: app/components/ui/stat-item.tsx:104
 msgid "Save"
@@ -3374,7 +3429,7 @@ msgstr "Scenarios, story cards, summaries"
 #: app/components/layout/settings/appearance-fields.tsx:31
 #: app/components/layout/settings/game.tsx:130
 #: app/components/play/story-panel/display-tab.tsx:43
-#: app/services/assistant/app-settings.ts:230
+#: app/services/assistant/app-settings.ts:225
 msgid "Scenery"
 msgstr "Scenery"
 
@@ -3386,7 +3441,7 @@ msgstr "Sci-Fi"
 msgid "Scientist"
 msgstr "Scientist"
 
-#: app/pages/play/play.tsx:381
+#: app/pages/play/play.tsx:411
 msgid "Scroll to bottom"
 msgstr "Scroll to bottom"
 
@@ -3438,7 +3493,7 @@ msgstr "Searching…"
 
 #: app/components/layout/settings/model.tsx:271
 #: app/components/layout/settings/model.tsx:278
-#: app/services/assistant/app-settings.ts:407
+#: app/services/assistant/app-settings.ts:384
 msgid "Seed"
 msgstr "Seed"
 
@@ -3474,6 +3529,10 @@ msgstr "Send"
 msgid "Sent as your turn when you continue the story."
 msgstr "Sent as your turn when you continue the story."
 
+#: app/components/play/story-panel/story-memory-section.tsx:302
+#~ msgid "Sent to the narrator ahead of recent passages."
+#~ msgstr "Sent to the narrator ahead of recent passages."
+
 #: app/data/quickstart-presets.ts:65
 msgid "Serious"
 msgstr "Serious"
@@ -3498,8 +3557,17 @@ msgid "Set up Hakawati"
 msgstr "Set up Hakawati"
 
 #: app/components/layout/settings/story-recap-rows.tsx:97
-msgid "Set up the Helper for recaps"
-msgstr "Set up the Helper for recaps"
+#~ msgid "Set up the Helper for recaps"
+#~ msgstr "Set up the Helper for recaps"
+
+#: app/components/layout/settings/story-memory-rows.tsx:30
+#: app/components/play/story-panel/story-memory-section.tsx:326
+msgid "Set up the Helper for story memory"
+msgstr "Set up the Helper for story memory"
+
+#: app/components/play/story-panel/story-memory-section.tsx:288
+#~ msgid "Set up the Helper for story memory."
+#~ msgstr "Set up the Helper for story memory."
 
 #: app/components/layout/settings/ai-setup/index.tsx:106
 #: app/components/play/story-panel/ai-tab.tsx:70
@@ -3551,7 +3619,7 @@ msgstr "Show a new code"
 
 #: app/components/layout/settings/game.tsx:184
 #: app/components/layout/settings/game.tsx:187
-#: app/services/assistant/app-settings.ts:292
+#: app/services/assistant/app-settings.ts:287
 msgid "Show AI thinking"
 msgstr "Show AI thinking"
 
@@ -3643,8 +3711,8 @@ msgstr "Sort scenarios"
 #: app/components/layout/settings/story-recap-rows.tsx:50
 #: app/components/layout/settings/story-recap-rows.tsx:59
 #: app/services/assistant/app-settings.ts:376
-msgid "Space for recaps"
-msgstr "Space for recaps"
+#~ msgid "Space for recaps"
+#~ msgstr "Space for recaps"
 
 #: app/data/quickstart-presets.ts:53
 msgid "Space Marine"
@@ -3714,6 +3782,8 @@ msgid "Still"
 msgstr "Still"
 
 #: app/components/assistant/hakawati-chat.tsx:885
+#: app/components/play/story-memory-banner.tsx:118
+#: app/components/play/story-panel/story-memory-section.tsx:347
 msgid "Stop"
 msgstr "Stop"
 
@@ -3755,9 +3825,31 @@ msgid "Story"
 msgstr "Story"
 
 #: app/components/layout/settings/advanced.tsx:63
-#: app/services/assistant/app-settings.ts:421
+#: app/services/assistant/app-settings.ts:398
 msgid "Story card generator"
 msgstr "Story card generator"
+
+#: app/components/layout/settings/advanced.tsx:65
+#: app/components/layout/settings/story-memory-rows.tsx:21
+#: app/components/layout/settings/story-memory-rows.tsx:25
+#: app/components/play/story-panel/story-memory-section.tsx:155
+#: app/components/play/story-panel/story-memory-section.tsx:306
+#: app/services/assistant/app-settings.ts:362
+#: app/services/assistant/app-settings.ts:399
+msgid "Story memory"
+msgstr "Story memory"
+
+#: app/components/play/play-log-display.tsx:301
+msgid "Story memory above"
+msgstr "Story memory above"
+
+#: app/components/play/story-panel/story-memory-section.tsx:310
+msgid "Story memory is off."
+msgstr "Story memory is off."
+
+#: app/services/story-memory.ts:482
+msgid "Story memory paused for this session: {reason}"
+msgstr "Story memory paused for this session: {reason}"
 
 #: app/components/play/story-panel/story-panel.tsx:237
 msgid "Story panel"
@@ -3768,10 +3860,10 @@ msgstr "Story panel"
 #: app/components/layout/settings/story-recap-rows.tsx:92
 #: app/services/assistant/app-settings.ts:367
 #: app/services/assistant/app-settings.ts:422
-msgid "Story recaps"
-msgstr "Story recaps"
+#~ msgid "Story recaps"
+#~ msgstr "Story recaps"
 
-#: app/components/layout/settings/tale.tsx:44
+#: app/components/layout/settings/tale.tsx:45
 #: app/components/quickstart/steps/game-mode-step.tsx:15
 #: app/components/scenario/GameModeField.tsx:22
 #: app/pages/home/home.tsx:237
@@ -3794,6 +3886,42 @@ msgstr "Submit action"
 #: app/components/catalog/CatalogTagInput.tsx:203
 msgid "Suggested tags"
 msgstr "Suggested tags"
+
+#: app/components/play/story-panel/story-memory-section.tsx:415
+msgid "Summaries appear once the story fills the context window."
+msgstr "Summaries appear once the story fills the context window."
+
+#: app/components/play/story-memory-banner.tsx:135
+msgid "Summarize"
+msgstr "Summarize"
+
+#: app/components/play/story-panel/story-memory-section.tsx:407
+msgid "Summarize earlier"
+msgstr "Summarize earlier"
+
+#: app/components/play/story-memory-banner.tsx:124
+msgid "Summarize earlier passages so the AI keeps up? Your story text won't change."
+msgstr "Summarize earlier passages so the AI keeps up? Your story text won't change."
+
+#: app/components/play/story-panel/story-memory-section.tsx:357
+msgid "Summarize now"
+msgstr "Summarize now"
+
+#. placeholder {0}: progress.done
+#. placeholder {1}: progress.total
+#: app/components/play/story-memory-banner.tsx:103
+#: app/components/play/story-panel/story-memory-section.tsx:381
+msgid "Summarizing earlier story ({0} of {1})…"
+msgstr "Summarizing earlier story ({0} of {1})…"
+
+#: app/components/play/story-memory-banner.tsx:108
+#: app/components/play/story-panel/story-memory-section.tsx:386
+msgid "Summarizing earlier story…"
+msgstr "Summarizing earlier story…"
+
+#: app/components/play/story-panel/story-memory-section.tsx:393
+msgid "Summarizing…"
+msgstr "Summarizing…"
 
 #: app/components/layout/settings/about.tsx:61
 #: app/components/layout/settings/settings-modal.tsx:96
@@ -3874,7 +4002,7 @@ msgstr "Tags can only use letters, numbers, and hyphens."
 msgid "Tags must be 32 characters or shorter."
 msgstr "Tags must be 32 characters or shorter."
 
-#: app/components/play/play-log-display.tsx:230
+#: app/components/play/play-log-display.tsx:315
 msgid "Take an action or send a director's note to start the adventure."
 msgstr "Take an action or send a director's note to start the adventure."
 
@@ -3916,7 +4044,7 @@ msgstr "Tell the moderators what is wrong with it."
 
 #: app/components/layout/settings/model.tsx:256
 #: app/components/layout/settings/model.tsx:265
-#: app/services/assistant/app-settings.ts:393
+#: app/services/assistant/app-settings.ts:370
 msgid "Temperature"
 msgstr "Temperature"
 
@@ -3929,7 +4057,7 @@ msgstr "Terms of Service"
 #: app/components/layout/settings/game.tsx:144
 #: app/components/play/story-panel/display-tab.tsx:52
 #: app/components/play/story-panel/display-tab.tsx:57
-#: app/services/assistant/app-settings.ts:242
+#: app/services/assistant/app-settings.ts:237
 msgid "Text size"
 msgstr "Text size"
 
@@ -3942,11 +4070,11 @@ msgstr "Text to Speech"
 msgid "The AI acts as a Game Master, tracking stats and inventory"
 msgstr "The AI acts as a Game Master, tracking stats and inventory"
 
-#: app/components/layout/settings/tale.tsx:52
+#: app/components/layout/settings/tale.tsx:53
 msgid "The AI also tracks inventory and stats. It needs a model that can use tools."
 msgstr "The AI also tracks inventory and stats. It needs a model that can use tools."
 
-#: app/components/layout/settings/tale.tsx:57
+#: app/components/layout/settings/tale.tsx:58
 msgid "The AI tells the story. Works with any model."
 msgstr "The AI tells the story. Works with any model."
 
@@ -3988,7 +4116,7 @@ msgstr "The type each theme was designed with"
 #: app/components/layout/settings/game.tsx:291
 #: app/components/layout/settings/theme-picker.tsx:119
 #: app/components/play/story-panel/display-tab.tsx:40
-#: app/services/assistant/app-settings.ts:211
+#: app/services/assistant/app-settings.ts:206
 msgid "Theme"
 msgstr "Theme"
 
@@ -3998,7 +4126,7 @@ msgstr "Theme"
 msgid "Theme font"
 msgstr "Theme font"
 
-#: app/components/layout/settings/tale.tsx:69
+#: app/components/layout/settings/tale.tsx:70
 #: app/components/prompt-components/PromptComponentsEditor.tsx:112
 msgid "These optional components are sent to the AI."
 msgstr "These optional components are sent to the AI."
@@ -4012,7 +4140,7 @@ msgstr "Thing"
 #: app/components/assistant/hakawati-chat.tsx:372
 #: app/components/layout/settings/thinking-level.tsx:56
 #: app/components/layout/settings/thinking-level.tsx:58
-#: app/components/play/log/log-block-bubble.tsx:152
+#: app/components/play/log/log-block-bubble.tsx:138
 msgid "Thinking"
 msgstr "Thinking"
 
@@ -4036,6 +4164,10 @@ msgstr "This account has no recovery key."
 #: app/components/assistant/confirm-card.tsx:89
 msgid "This can't be undone."
 msgstr "This can't be undone."
+
+#: app/components/play/story-panel/story-memory-section.tsx:451
+msgid "This clears the saved summaries without touching any story text."
+msgstr "This clears the saved summaries without touching any story text."
 
 #: app/components/layout/settings/cloud-encryption.tsx:202
 #: app/hooks/useSyncBackground.ts:76
@@ -4124,7 +4256,7 @@ msgid "Title"
 msgstr "Title"
 
 #: app/components/assistant/hakawati-chat.tsx:370
-#: app/components/play/log/log-block-bubble.tsx:148
+#: app/components/play/log/log-block-bubble.tsx:134
 msgid "Toggle thinking output"
 msgstr "Toggle thinking output"
 
@@ -4134,19 +4266,19 @@ msgstr "Tone (Optional)"
 
 #: app/components/layout/settings/model.tsx:126
 #: app/components/layout/settings/model.tsx:135
-#: app/services/assistant/app-settings.ts:397
+#: app/services/assistant/app-settings.ts:374
 msgid "Top A"
 msgstr "Top A"
 
 #: app/components/layout/settings/model.tsx:99
 #: app/components/layout/settings/model.tsx:107
-#: app/services/assistant/app-settings.ts:395
+#: app/services/assistant/app-settings.ts:372
 msgid "Top K"
 msgstr "Top K"
 
 #: app/components/layout/settings/model.tsx:85
 #: app/components/layout/settings/model.tsx:94
-#: app/services/assistant/app-settings.ts:394
+#: app/services/assistant/app-settings.ts:371
 msgid "Top P"
 msgstr "Top P"
 
@@ -4175,6 +4307,14 @@ msgstr "Try again"
 msgid "Tune token budgets, sampling, and repeatable seeds."
 msgstr "Tune token budgets, sampling, and repeatable seeds."
 
+#: app/components/play/story-memory-banner.tsx:143
+msgid "Turn off"
+msgstr "Turn off"
+
+#: app/components/play/story-panel/story-memory-section.tsx:318
+msgid "Turn on"
+msgstr "Turn on"
+
 #: app/components/quickstart/quickstart-wizard.tsx:348
 msgid "Type a role or pick an archetype suggested by the selected world."
 msgstr "Type a role or pick an archetype suggested by the selected world."
@@ -4193,7 +4333,7 @@ msgstr "Typewriter"
 msgid "Uncategorized"
 msgstr "Uncategorized"
 
-#: app/components/assistant/change-list.tsx:289
+#: app/components/assistant/change-list.tsx:292
 #: app/components/play/log/log-control.tsx:167
 #: app/components/play/log/log-control.tsx:171
 msgid "Undo"
@@ -4281,10 +4421,18 @@ msgstr "Update Hakawati to sync"
 msgid "Updated"
 msgstr "Updated"
 
+#: app/components/assistant/change-list.tsx:129
+msgid "Updated story memory"
+msgstr "Updated story memory"
+
 #: app/components/assistant/activity-chip.tsx:52
 #: app/components/layout/settings/settings-modal.tsx:93
 msgid "Updates"
 msgstr "Updates"
+
+#: app/components/play/story-panel/story-memory-section.tsx:109
+msgid "Updating…"
+msgstr "Updating…"
 
 #: app/components/layout/settings/ai-setup/model-picker.tsx:293
 msgid "Use"
@@ -4311,8 +4459,12 @@ msgid "Used by tales and scenarios that don’t set their own."
 msgstr "Used by tales and scenarios that don’t set their own."
 
 #: app/components/layout/settings/advanced.tsx:90
-msgid "Used to recap older passages that no longer fit."
-msgstr "Used to recap older passages that no longer fit."
+#~ msgid "Used to recap older passages that no longer fit."
+#~ msgstr "Used to recap older passages that no longer fit."
+
+#: app/components/layout/settings/advanced.tsx:90
+msgid "Used to summarize older stretches of the story."
+msgstr "Used to summarize older stretches of the story."
 
 #: app/components/layout/settings/advanced.tsx:88
 msgid "Used when generating story cards."

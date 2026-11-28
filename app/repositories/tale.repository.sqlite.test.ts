@@ -2351,7 +2351,7 @@ describe("Hakawati storage", () => {
   });
 });
 
-describe("story recap storage", () => {
+describe("story memory storage", () => {
   beforeEach(() => {
     dbState.current = createAdapter();
     applyMigrations(dbState.current);
@@ -2386,144 +2386,176 @@ describe("story recap storage", () => {
         .get(taleId) as { save_version: number }
     ).save_version;
 
-  it("writes recaps only onto passages still as they were read", async () => {
-    const { getLogEntries, setLogEntryRecaps } = await import(
-      "./tale.repository"
-    );
-    const taleId = await taleWithTurns(3);
+  it("writes chapters conditionally and folds older chapters atomically", async () => {
+    const { applyStoryMemoryWrites, getStoryMemoryChapters, getTalePlayLoad } =
+      await import("./tale.repository");
+    const taleId = await taleWithTurns(4);
     const before = saveVersion(taleId);
 
-    const applied = await setLogEntryRecaps(
+    const applied = await applyStoryMemoryWrites(
       taleId,
       [
         {
-          entryId: "g0",
-          lines: ["The first scene."],
-          sourceText: "Scene 0.",
-          expectedRecap: undefined,
-        },
-        {
           entryId: "g1",
-          lines: ["Stale."],
-          sourceText: "An older text.",
-          expectedRecap: undefined,
+          expected: undefined,
+          next: { fromId: "p0", text: "First stretch." },
         },
         {
           entryId: "g2",
-          lines: ["Overwrites an edit."],
-          sourceText: "Scene 2.",
-          expectedRecap: ["Hand edited."],
+          expected: { fromId: "p2", text: "Wrong expected." },
+          next: { fromId: "p2", text: "Should skip." },
         },
         {
-          entryId: "gone",
-          lines: ["Undone."],
-          sourceText: "Gone.",
-          expectedRecap: undefined,
+          entryId: "g3",
+          expected: undefined,
+          next: { fromId: "p2", text: "Second stretch." },
         },
       ],
-      { indexRange: [1, 5] },
+      { indexRange: [0, 7] },
     );
 
-    expect(applied).toEqual(["g0"]);
+    expect(applied).toEqual(["g1", "g3"]);
     expect(saveVersion(taleId)).toBe(before + 1);
-    const entries = await getLogEntries(taleId, 0, 6);
-    expect(entries.map((entry) => entry.recap)).toEqual([
-      undefined,
-      ["The first scene."],
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+    expect(await getStoryMemoryChapters(taleId)).toEqual([
+      {
+        endEntryId: "g1",
+        endIndex: 3,
+        fromId: "p0",
+        startIndex: 0,
+        text: "First stretch.",
+      },
+      {
+        endEntryId: "g3",
+        endIndex: 7,
+        fromId: "p2",
+        startIndex: 4,
+        text: "Second stretch.",
+      },
+    ]);
+
+    // Fold both chapters into g3 and clear g1 in one transaction.
+    const folded = await applyStoryMemoryWrites(taleId, [
+      {
+        entryId: "g1",
+        expected: { fromId: "p0", text: "First stretch." },
+        next: undefined,
+      },
+      {
+        entryId: "g3",
+        expected: { fromId: "p2", text: "Second stretch." },
+        next: { fromId: "p0", text: "Folded earlier story.", folded: true },
+      },
+    ]);
+    expect(folded).toEqual(["g1", "g3"]);
+
+    const loaded = await getTalePlayLoad(taleId, { logLimit: 2 });
+    expect(loaded?.oldestLoadedIndex).toBe(6);
+    expect(loaded?.memoryChapters).toEqual([
+      {
+        endEntryId: "g3",
+        endIndex: 7,
+        fromId: "p0",
+        startIndex: 0,
+        text: "Folded earlier story.",
+        folded: true,
+      },
     ]);
 
     expect(
-      await setLogEntryRecaps(
+      await applyStoryMemoryWrites(
         taleId,
         [
           {
-            entryId: "g1",
-            lines: ["Late."],
-            sourceText: "Scene 1.",
-            expectedRecap: undefined,
+            entryId: "g0",
+            expected: undefined,
+            next: { fromId: "p0", text: "Blocked." },
           },
         ],
         { canWrite: () => false },
       ),
     ).toEqual([]);
-    expect(saveVersion(taleId)).toBe(before + 1);
   });
 
-  it("drops a passage's recap when its text is edited", async () => {
-    const { getLogEntries, setLogEntryRecaps, updateLogEntry } = await import(
-      "./tale.repository"
-    );
-    const taleId = await taleWithTurns(1);
-    const recapOf = async () => (await getLogEntries(taleId, 1, 1))[0].recap;
-    await setLogEntryRecaps(taleId, [
+  it("marks an enclosing chapter stale on meaningful GM or player edits while keeping its text", async () => {
+    const { applyStoryMemoryWrites, getStoryMemoryChapters, updateLogEntry } =
+      await import("./tale.repository");
+    const taleId = await taleWithTurns(3);
+    await applyStoryMemoryWrites(taleId, [
       {
-        entryId: "g0",
-        lines: ["Scene."],
-        sourceText: "Scene 0.",
-        expectedRecap: undefined,
+        entryId: "g1",
+        expected: undefined,
+        next: { fromId: "p0", text: "Opening stretch." },
       },
     ]);
 
+    // Whitespace-only edit does not mark stale.
     await updateLogEntry(taleId, "g0", { text: "Scene 0. " });
-    expect(await recapOf()).toEqual(["Scene."]);
-    await updateLogEntry(taleId, "g0", { recap: ["Edited by hand."] });
-    expect(await recapOf()).toEqual(["Edited by hand."]);
-    await updateLogEntry(taleId, "g0", { text: "A new scene." });
-    expect(await recapOf()).toBeUndefined();
-  });
+    expect((await getStoryMemoryChapters(taleId))[0].stale).toBeUndefined();
 
-  it("reads older recaps newest first, a page of turns at a time", async () => {
-    const { getOlderRecaps, setLogEntryRecaps } = await import(
-      "./tale.repository"
-    );
-    const taleId = await taleWithTurns(5);
-    await setLogEntryRecaps(
-      taleId,
-      ["g0", "g1", "g3"].map((id) => ({
-        entryId: id,
-        lines: [`Recap ${id}`],
-        sourceText: `Scene ${id.slice(1)}.`,
-        expectedRecap: undefined,
-      })),
-    );
-
-    expect(await getOlderRecaps(taleId, 8, 2)).toEqual({
-      recaps: [{ index: 7, id: "g3", lines: ["Recap g3"] }],
-      nextBeforeIndex: 4,
-    });
-    expect(await getOlderRecaps(taleId, 4, 2)).toEqual({
-      recaps: [
-        { index: 3, id: "g1", lines: ["Recap g1"] },
-        { index: 1, id: "g0", lines: ["Recap g0"] },
-      ],
-      nextBeforeIndex: null,
-    });
-  });
-
-  it("keeps recaps through a cloud package round trip", async () => {
-    const {
-      exportTalePackage,
-      getLogEntries,
-      importTalePackage,
-      setLogEntryRecaps,
-    } = await import("./tale.repository");
-    const taleId = await taleWithTurns(1);
-    await setLogEntryRecaps(taleId, [
+    // Meaningful edit on a player passage inside the chapter marks it stale and keeps text.
+    await updateLogEntry(taleId, "p1", { text: "I take a different road." });
+    expect(await getStoryMemoryChapters(taleId)).toEqual([
       {
-        entryId: "g0",
-        lines: ["Scene."],
-        sourceText: "Scene 0.",
-        expectedRecap: undefined,
+        endEntryId: "g1",
+        endIndex: 3,
+        fromId: "p0",
+        startIndex: 0,
+        text: "Opening stretch.",
+        stale: true,
+      },
+    ]);
+  });
+
+  it("relocates and marks stale if a chapter anchor entry is deleted", async () => {
+    const { applyStoryMemoryWrites, deleteLogEntries, getStoryMemoryChapters } =
+      await import("./tale.repository");
+    const taleId = await taleWithTurns(2);
+    await applyStoryMemoryWrites(taleId, [
+      {
+        entryId: "g1",
+        expected: undefined,
+        next: { fromId: "p0", text: "Opening stretch." },
+      },
+    ]);
+
+    await deleteLogEntries(taleId, ["g1"]);
+    expect(await getStoryMemoryChapters(taleId)).toEqual([
+      {
+        endEntryId: "p1",
+        endIndex: 2,
+        fromId: "p0",
+        startIndex: 0,
+        text: "Opening stretch.",
+        stale: true,
+      },
+    ]);
+  });
+
+  it("keeps story memory through a cloud package round trip", async () => {
+    const {
+      applyStoryMemoryWrites,
+      exportTalePackage,
+      getStoryMemoryChapters,
+      importTalePackage,
+    } = await import("./tale.repository");
+    const taleId = await taleWithTurns(2);
+    await applyStoryMemoryWrites(taleId, [
+      {
+        entryId: "g1",
+        expected: undefined,
+        next: { fromId: "p0", text: "Opening stretch." },
       },
     ]);
 
     const importedId = await importTalePackage(await exportTalePackage(taleId));
-    expect((await getLogEntries(importedId, 1, 1))[0].recap).toEqual([
-      "Scene.",
+    expect(await getStoryMemoryChapters(importedId)).toEqual([
+      {
+        endEntryId: "g1",
+        endIndex: 3,
+        fromId: "p0",
+        startIndex: 0,
+        text: "Opening stretch.",
+      },
     ]);
   });
 });

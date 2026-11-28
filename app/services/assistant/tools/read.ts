@@ -167,10 +167,32 @@ export function createReadTools(
     defineTool({
       name: "get_tale",
       description:
-        "A tale's setup: name, description, mode, plot, author's note, AI instructions, story cards, and in Game Master mode its stats and inventory.",
+        "A tale's setup: name, description, mode, plot, author's note, AI instructions, story cards, story memory summaries, and in Game Master mode its stats and inventory.",
       parameters: objectSchema(taleIdProperty),
       run: async (args) => {
         const taleId = taleIdFor(args, context);
+        const describeMemory = (
+          chapters:
+            | ReadonlyArray<{
+                endEntryId: string;
+                fromId: string;
+                text: string;
+                folded?: boolean;
+                stale?: boolean;
+              }>
+            | undefined,
+        ) =>
+          chapters?.length
+            ? {
+                storyMemory: chapters.map((chapter) => ({
+                  id: chapter.endEntryId,
+                  fromId: chapter.fromId,
+                  text: chapter.text,
+                  ...(chapter.folded ? { folded: true } : {}),
+                  ...(chapter.stale ? { stale: true } : {}),
+                })),
+              }
+            : {};
         if (taleId === openTaleId(context.getPathname())) {
           const tale = useTaleStore.getState();
           return {
@@ -178,6 +200,7 @@ export function createReadTools(
             open: true,
             passages: tale.totalLogCount,
             ...describeTaleSetup(tale),
+            ...describeMemory(tale.memoryChapters),
           };
         }
         const tale = await getTalePlayLoad(taleId, { logLimit: 0 });
@@ -188,6 +211,7 @@ export function createReadTools(
           passages: tale.totalLogCount,
           ...(tale.scenarioId ? { scenarioId: tale.scenarioId } : {}),
           ...describeTaleSetup(tale),
+          ...describeMemory(tale.memoryChapters),
         };
       },
     }),

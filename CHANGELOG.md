@@ -13,7 +13,7 @@ and the app shows it in What's New and Updates.
 
 ### Added
 
-- Story recaps: once a tale outgrows the context window, the narrator gets short recaps of older passages instead of losing them. Read, edit or redo a recap from its passage, or turn recaps off in AI settings.
+- Story memory: once a tale outgrows the context window, the Helper summarizes older stretches into prose so the narrator keeps continuity. Read, edit or redo summaries in the Story tab, or turn Story memory off in AI settings.
 
 ## [v1.5.5] - 2026-11-26
 

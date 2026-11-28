@@ -26,6 +26,12 @@ import {
   PlayLogDisplay,
   TtsPlayer,
 } from "@/components/play";
+import { StoryMemoryBanner } from "@/components/play/story-memory-banner";
+import {
+  findEnclosingChapter,
+  isMeaningfulTextChange,
+} from "@/lib/story-memory";
+import { scheduleStaleMemoryRedo } from "@/services/story-memory";
 import {
   getAutoNarrationItem,
   groupLogEntriesIntoBlocks,
@@ -267,11 +273,32 @@ export default function Play() {
 
   const commitLogEntryEdit = useCallback(
     (entryId: string, updates: Parameters<typeof updateLogEntry>[1]) => {
+      const before = useTaleStore.getState();
+      const editedOffset = before.log.findIndex(
+        (entry) => entry.id === entryId,
+      );
+      const editedEntry =
+        editedOffset >= 0 ? before.log[editedOffset] : undefined;
+      const markedChapter =
+        editedEntry &&
+        isMeaningfulTextChange(editedEntry.text, updates.text) &&
+        !("memory" in updates)
+          ? findEnclosingChapter(
+              before.memoryChapters,
+              before.oldestLoadedIndex + editedOffset,
+            )
+          : undefined;
       updateLogEntry(entryId, updates);
-      void editEntry(taleId, entryId, updates).catch((error) => {
-        console.error("Failed to save edited log entry:", error);
-        showSaveError();
-      });
+      void editEntry(taleId, entryId, updates)
+        .then(() => {
+          if (markedChapter && !markedChapter.folded) {
+            scheduleStaleMemoryRedo(taleId);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to save edited log entry:", error);
+          showSaveError();
+        });
     },
     [editEntry, taleId, updateLogEntry],
   );
@@ -333,20 +360,23 @@ export default function Play() {
               onNarrate: ttsPlayback.playNow,
             }}
           />
-          <PlayInputControls
-            action={action}
-            setAction={setAction}
-            input={input}
-            setInput={setInput}
-            onSubmit={handleSubmit}
-            onStop={handleStop}
-            loading={loading}
-            saving={saving}
-            onContinue={handleContinue}
-            onRetry={handleRetry}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-          />
+          <div className="flex flex-col">
+            <StoryMemoryBanner isStreaming={loading} />
+            <PlayInputControls
+              action={action}
+              setAction={setAction}
+              input={input}
+              setInput={setInput}
+              onSubmit={handleSubmit}
+              onStop={handleStop}
+              loading={loading}
+              saving={saving}
+              onContinue={handleContinue}
+              onRetry={handleRetry}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+            />
+          </div>
         </div>
         <TtsPlayer
           visible={ttsPlayback.isVisible}

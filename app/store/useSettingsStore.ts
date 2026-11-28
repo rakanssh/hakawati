@@ -21,11 +21,6 @@ import {
   isThemeScenery,
   type ThemeScenery,
 } from "@/themes/registry";
-import {
-  DEFAULT_RECAP_SHARE,
-  MAX_RECAP_SHARE,
-  MIN_RECAP_SHARE,
-} from "@/lib/recaps";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import {
@@ -195,16 +190,14 @@ export interface SettingsStoreType {
   customContinuePrompt?: string;
   customContinueAuthorNote?: string;
   customStoryCardGeneratorPrompt?: string;
-  customStoryRecapPrompt?: string;
+  customStoryMemoryPrompt?: string;
   useCustomGmPrompt: boolean;
   useCustomStorytellerPrompt: boolean;
   useCustomContinuePrompt: boolean;
   useCustomContinueAuthorNote: boolean;
   useCustomStoryCardGeneratorPrompt: boolean;
-  useCustomStoryRecapPrompt: boolean;
-  storyRecaps: boolean;
-  /** Percent of the history budget kept for recaps. */
-  recapShare: number;
+  useCustomStoryMemoryPrompt: boolean;
+  storyMemory: boolean;
   thinkingVisibility: ThinkingVisibility;
   autoNarrate: boolean;
   highlightLatestSection: boolean;
@@ -261,10 +254,9 @@ export interface SettingsStoreType {
   setUseCustomContinuePrompt: (use: boolean) => void;
   setUseCustomContinueAuthorNote: (use: boolean) => void;
   setUseCustomStoryCardGeneratorPrompt: (use: boolean) => void;
-  setCustomStoryRecapPrompt: (prompt: string) => void;
-  setUseCustomStoryRecapPrompt: (use: boolean) => void;
-  setStoryRecaps: (enabled: boolean) => void;
-  setRecapShare: (percent: number) => void;
+  setCustomStoryMemoryPrompt: (prompt: string) => void;
+  setUseCustomStoryMemoryPrompt: (use: boolean) => void;
+  setStoryMemory: (enabled: boolean) => void;
   setThinkingVisibility: (visibility: ThinkingVisibility) => void;
   setAutoNarrate: (autoNarrate: boolean) => void;
   setHighlightLatestSection: (highlight: boolean) => void;
@@ -274,7 +266,7 @@ export interface SettingsStoreType {
   resetContinuePrompt: () => void;
   resetContinueAuthorNote: () => void;
   resetStoryCardGeneratorPrompt: () => void;
-  resetStoryRecapPrompt: () => void;
+  resetStoryMemoryPrompt: () => void;
   resetAllPromptsToDefault: () => void;
 }
 
@@ -304,15 +296,14 @@ export const useSettingsStore = create<SettingsStoreType>()(
       customContinuePrompt: undefined,
       customContinueAuthorNote: undefined,
       customStoryCardGeneratorPrompt: undefined,
-      customStoryRecapPrompt: undefined,
+      customStoryMemoryPrompt: undefined,
       useCustomGmPrompt: false,
       useCustomStorytellerPrompt: false,
       useCustomContinuePrompt: false,
       useCustomContinueAuthorNote: false,
       useCustomStoryCardGeneratorPrompt: false,
-      useCustomStoryRecapPrompt: false,
-      storyRecaps: true,
-      recapShare: DEFAULT_RECAP_SHARE,
+      useCustomStoryMemoryPrompt: false,
+      storyMemory: true,
       thinkingVisibility: "all",
       autoNarrate: false,
       highlightLatestSection: true,
@@ -616,17 +607,11 @@ export const useSettingsStore = create<SettingsStoreType>()(
         set({ useCustomContinueAuthorNote: use }),
       setUseCustomStoryCardGeneratorPrompt: (use: boolean) =>
         set({ useCustomStoryCardGeneratorPrompt: use }),
-      setCustomStoryRecapPrompt: (prompt: string) =>
-        set({ customStoryRecapPrompt: prompt }),
-      setUseCustomStoryRecapPrompt: (use: boolean) =>
-        set({ useCustomStoryRecapPrompt: use }),
-      setStoryRecaps: (storyRecaps: boolean) => set({ storyRecaps }),
-      setRecapShare: (percent: number) =>
-        set({
-          recapShare: Math.round(
-            Math.min(MAX_RECAP_SHARE, Math.max(MIN_RECAP_SHARE, percent)),
-          ),
-        }),
+      setCustomStoryMemoryPrompt: (prompt: string) =>
+        set({ customStoryMemoryPrompt: prompt }),
+      setUseCustomStoryMemoryPrompt: (use: boolean) =>
+        set({ useCustomStoryMemoryPrompt: use }),
+      setStoryMemory: (storyMemory: boolean) => set({ storyMemory }),
       setThinkingVisibility: (visibility: ThinkingVisibility) =>
         set({ thinkingVisibility: visibility }),
       setAutoNarrate: (autoNarrate: boolean) => set({ autoNarrate }),
@@ -655,10 +640,10 @@ export const useSettingsStore = create<SettingsStoreType>()(
           customStoryCardGeneratorPrompt: undefined,
           useCustomStoryCardGeneratorPrompt: false,
         }),
-      resetStoryRecapPrompt: () =>
+      resetStoryMemoryPrompt: () =>
         set({
-          customStoryRecapPrompt: undefined,
-          useCustomStoryRecapPrompt: false,
+          customStoryMemoryPrompt: undefined,
+          useCustomStoryMemoryPrompt: false,
         }),
       resetAllPromptsToDefault: () =>
         set({
@@ -667,13 +652,13 @@ export const useSettingsStore = create<SettingsStoreType>()(
           customContinuePrompt: undefined,
           customContinueAuthorNote: undefined,
           customStoryCardGeneratorPrompt: undefined,
-          customStoryRecapPrompt: undefined,
+          customStoryMemoryPrompt: undefined,
           useCustomGmPrompt: false,
           useCustomStorytellerPrompt: false,
           useCustomContinuePrompt: false,
           useCustomContinueAuthorNote: false,
           useCustomStoryCardGeneratorPrompt: false,
-          useCustomStoryRecapPrompt: false,
+          useCustomStoryMemoryPrompt: false,
         }),
       resetGenerationSettings: () =>
         set({
@@ -687,8 +672,7 @@ export const useSettingsStore = create<SettingsStoreType>()(
           repetitionPenalty: undefined,
           minP: undefined,
           topA: undefined,
-          storyRecaps: true,
-          recapShare: DEFAULT_RECAP_SHARE,
+          storyMemory: true,
         }),
     }),
     {
