@@ -311,7 +311,7 @@ describe("running story memory jobs", () => {
 
   afterEach(() => {
     cancelStoryMemory();
-    usePlayActivityStore.setState({ narrating: 0 });
+    usePlayActivityStore.setState({ narrating: 0, assistantWriting: 0 });
     vi.clearAllMocks();
   });
 
@@ -397,6 +397,40 @@ describe("running story memory jobs", () => {
     await Promise.resolve();
     expect(mocks.applyStoryMemoryWrites).not.toHaveBeenCalled();
     expect(useTaleStore.getState().memoryChapters[0].stale).toBe(true);
+  });
+
+  it("aborts cleanly when assistant writing starts during backfill", async () => {
+    const full = turns(14, 30);
+    useTaleStore.setState({
+      id: "tale-1",
+      log: full.slice(12),
+      memoryChapters: [],
+      oldestLoadedIndex: 12,
+      totalLogCount: full.length,
+    });
+    mocks.getLogEntries.mockImplementation(
+      async (_id: string, start: number, limit: number) =>
+        full.slice(start, start + limit),
+    );
+    let seen: AbortSignal | undefined;
+    mocks.generateChapterSummary.mockImplementation(
+      (_request: unknown, signal: AbortSignal) => {
+        seen = signal;
+        return new Promise((_, reject) =>
+          signal.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          ),
+        );
+      },
+    );
+
+    const pending = summarizeEarlier("tale-1");
+    await vi.waitFor(() => expect(seen).toBeDefined());
+    usePlayActivityStore.setState({ assistantWriting: 1 });
+
+    expect(seen?.aborted).toBe(true);
+    expect(await pending).toBe(false);
+    expect(isStoryMemoryBackfilling("tale-1")).toBe(false);
   });
 
   it("backfills an old tale via summarizeEarlier from SQLite", async () => {

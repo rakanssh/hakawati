@@ -41,6 +41,7 @@ interface RingArc {
 function buildRingArcs(
   snapshot: NarratorContextSnapshot,
   circumference: number,
+  interactive: boolean,
 ): RingArc[] {
   const slices = buildContextFractionSlices(snapshot);
   const windowTotal = Math.max(1, snapshot.contextLimit);
@@ -51,23 +52,42 @@ function buildRingArcs(
   const reserveLength = reserveRatio * circumference;
   const promptMaxLength = Math.max(0, circumference - reserveLength);
 
-  const rawPromptTotal = slices.reduce((sum, slice) => sum + slice.tokens, 0);
-  const promptOverflow =
-    rawPromptTotal > 0 && rawPromptTotal / windowTotal > 1 - reserveRatio;
-  const promptScale = promptOverflow
-    ? Math.min(1, rawPromptTotal / windowTotal) / rawPromptTotal
-    : 1 / windowTotal;
+  const rawLengths = slices.map(
+    (slice) => (slice.tokens / windowTotal) * circumference,
+  );
+  const rawSum = rawLengths.reduce((sum, len) => sum + len, 0);
+  const maxSweep =
+    rawSum > promptMaxLength
+      ? Math.min(circumference, rawSum)
+      : promptMaxLength;
+
+  let displayLengths = rawLengths;
+  if (rawSum > 0 && maxSweep > 0) {
+    if (interactive) {
+      const minSlice = 3;
+      const floored = rawLengths.map((len) => Math.max(minSlice, len));
+      const flooredSum = floored.reduce((sum, len) => sum + len, 0);
+      const scale = flooredSum > maxSweep ? maxSweep / flooredSum : 1;
+      displayLengths = floored.map((len) => len * scale);
+    } else {
+      const minTotalSweep = Math.min(maxSweep, 4);
+      const targetSweep =
+        rawSum > maxSweep ? maxSweep : Math.max(rawSum, minTotalSweep);
+      const scale = targetSweep / rawSum;
+      displayLengths = rawLengths.map((len) => len * scale);
+    }
+  }
 
   const arcs: RingArc[] = [];
   let cursor = 0;
-  for (const slice of slices) {
-    const length = slice.tokens * promptScale * circumference;
+  for (let i = 0; i < slices.length; i += 1) {
+    const length = displayLengths[i];
     if (length <= 0) continue;
     arcs.push({
-      key: slice.key,
+      key: slices[i].key,
       start: cursor,
       length,
-      color: FRACTION_COLORS[slice.key],
+      color: FRACTION_COLORS[slices[i].key],
     });
     cursor += length;
   }
@@ -118,8 +138,8 @@ function ContextRing({
   const circumference = 2 * Math.PI * radius;
 
   const arcs = useMemo(
-    () => (snapshot ? buildRingArcs(snapshot, circumference) : []),
-    [snapshot, circumference],
+    () => (snapshot ? buildRingArcs(snapshot, circumference, interactive) : []),
+    [snapshot, circumference, interactive],
   );
 
   const gap = interactive ? 1.2 : 0;
@@ -258,13 +278,13 @@ export const ContextUsageMeter = memo(function ContextUsageMeter({
     setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const promptPercent = snapshot
+  const promptPercentValue = snapshot
     ? Math.round(
         (snapshot.usedTokens / Math.max(1, snapshot.promptBudget)) * 100,
       )
     : 0;
-  const promptPercentDisplay =
-    promptPercent > 999 ? ">999%" : `${promptPercent}%`;
+  const promptPercent =
+    promptPercentValue > 999 ? ">999" : String(promptPercentValue);
   const freeTokens = snapshot
     ? Math.max(0, snapshot.promptBudget - snapshot.usedTokens)
     : 0;
@@ -385,7 +405,7 @@ export const ContextUsageMeter = memo(function ContextUsageMeter({
             >
               <div className="flex min-w-0 items-center gap-1.5">
                 <span dir="auto" className="truncate text-foreground/85">
-                  {card.title}
+                  {card.title.trim() || "—"}
                 </span>
                 <span className="shrink-0 rounded-xs bg-muted px-1 py-px text-[10px] text-muted-foreground">
                   {card.isPinned ? (
@@ -414,13 +434,20 @@ export const ContextUsageMeter = memo(function ContextUsageMeter({
                 key={chapter.endEntryId}
                 className="flex items-center justify-between gap-2"
               >
-                <span className="truncate">
-                  {chapter.folded ? (
-                    <Trans>Earlier</Trans>
-                  ) : (
-                    <Trans>Part {partNumber}</Trans>
-                  )}
-                </span>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">
+                    {chapter.folded ? (
+                      <Trans>Earlier</Trans>
+                    ) : (
+                      <Trans>Part {partNumber}</Trans>
+                    )}
+                  </span>
+                  {chapter.stale ? (
+                    <span className="shrink-0 rounded-xs bg-muted px-1 py-px text-[10px] text-muted-foreground">
+                      <Trans>Outdated</Trans>
+                    </span>
+                  ) : null}
+                </div>
                 <span className="shrink-0 tabular-nums">
                   ~{fmt(chapter.tokens)}
                 </span>
@@ -615,12 +642,12 @@ export const ContextUsageMeter = memo(function ContextUsageMeter({
                             "text-base font-semibold tabular-nums",
                             overBudget
                               ? "text-destructive"
-                              : promptPercent >= 90
+                              : promptPercentValue >= 90
                                 ? "text-warning"
                                 : "text-foreground",
                           )}
                         >
-                          {promptPercentDisplay}
+                          {promptPercent}%
                         </span>
                         <span className="text-[10px] text-muted-foreground">
                           {overBudget ? (

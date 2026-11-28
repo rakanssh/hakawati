@@ -106,11 +106,11 @@ msgstr "{cloudOnlyTales, plural, one {# cloud tale isn't on this device and will
 msgid "{downloaded} so far"
 msgstr "{downloaded} so far"
 
-#: app/components/play/context-usage-meter.tsx:437
+#: app/components/play/context-usage-meter.tsx:464
 msgid "{droppedChapters} older chapters omitted"
 msgstr "{droppedChapters} older chapters omitted"
 
-#: app/components/play/context-usage-meter.tsx:432
+#: app/components/play/context-usage-meter.tsx:459
 msgid "{expandedChapters} newer chapters sent as full text"
 msgstr "{expandedChapters} newer chapters sent as full text"
 
@@ -170,7 +170,7 @@ msgstr "{title} tale"
 msgid "{used} of {limit}"
 msgstr "{used} of {limit}"
 
-#: app/components/play/context-usage-meter.tsx:450
+#: app/components/play/context-usage-meter.tsx:477
 msgid "{verbatimMessages} messages in context"
 msgstr "{verbatimMessages} messages in context"
 
@@ -178,7 +178,7 @@ msgstr "{verbatimMessages} messages in context"
 msgid "© 2025 Rakan AlShammari"
 msgstr "© 2025 Rakan AlShammari"
 
-#: app/components/play/context-usage-meter.tsx:804
+#: app/components/play/context-usage-meter.tsx:831
 msgid "~ Approximate"
 msgstr "~ Approximate"
 
@@ -402,7 +402,7 @@ msgid "AI Components"
 msgstr "AI Components"
 
 #: app/components/layout/settings/advanced.tsx:55
-#: app/components/play/context-usage-meter.tsx:344
+#: app/components/play/context-usage-meter.tsx:364
 #: app/services/assistant/app-settings.ts:394
 msgid "AI instructions"
 msgstr "AI instructions"
@@ -485,7 +485,7 @@ msgstr "Ask Hakawati"
 msgid "Assistant"
 msgstr "Assistant"
 
-#: app/components/play/context-usage-meter.tsx:354
+#: app/components/play/context-usage-meter.tsx:374
 msgid "Author's note"
 msgstr "Author's note"
 
@@ -497,8 +497,8 @@ msgstr "Auto"
 msgid "Autofill"
 msgstr "Autofill"
 
-#: app/components/play/context-usage-meter.tsx:297
-#: app/components/play/context-usage-meter.tsx:648
+#: app/components/play/context-usage-meter.tsx:317
+#: app/components/play/context-usage-meter.tsx:675
 msgid "Available"
 msgstr "Available"
 
@@ -1012,21 +1012,21 @@ msgstr "Connections"
 msgid "Content"
 msgstr "Content"
 
-#: app/components/play/context-usage-meter.tsx:332
-#: app/components/play/context-usage-meter.tsx:556
-#: app/components/play/context-usage-meter.tsx:569
+#: app/components/play/context-usage-meter.tsx:352
+#: app/components/play/context-usage-meter.tsx:583
+#: app/components/play/context-usage-meter.tsx:596
 msgid "Context usage"
 msgstr "Context usage"
 
-#: app/components/play/context-usage-meter.tsx:335
+#: app/components/play/context-usage-meter.tsx:355
 msgid "Context usage — send a turn first"
 msgstr "Context usage — send a turn first"
 
-#: app/components/play/context-usage-meter.tsx:331
+#: app/components/play/context-usage-meter.tsx:351
 msgid "Context usage: {promptPercent}%"
 msgstr "Context usage: {promptPercent}%"
 
-#: app/components/play/context-usage-meter.tsx:334
+#: app/components/play/context-usage-meter.tsx:354
 msgid "Context usage: ~{usedLabel} / {budgetLabel} tokens ({promptPercent}%)"
 msgstr "Context usage: ~{usedLabel} / {budgetLabel} tokens ({promptPercent}%)"
 
@@ -1066,7 +1066,7 @@ msgstr "Continue"
 msgid "Continue author note"
 msgstr "Continue author note"
 
-#: app/components/play/context-usage-meter.tsx:359
+#: app/components/play/context-usage-meter.tsx:379
 msgid "Continue note"
 msgstr "Continue note"
 
@@ -1254,7 +1254,7 @@ msgstr "Creating your tale…"
 msgid "Current"
 msgstr "Current"
 
-#: app/components/play/context-usage-meter.tsx:293
+#: app/components/play/context-usage-meter.tsx:313
 msgid "Current turn"
 msgstr "Current turn"
 
@@ -1488,7 +1488,7 @@ msgstr "Downloading the update…"
 msgid "Downloading update... ({0})"
 msgstr "Downloading update... ({0})"
 
-#: app/components/play/context-usage-meter.tsx:419
+#: app/components/play/context-usage-meter.tsx:440
 #: app/components/play/story-panel/story-memory-section.tsx:97
 msgid "Earlier"
 msgstr "Earlier"
@@ -1799,6 +1799,10 @@ msgstr "From a device that’s already unlocked"
 msgid "From Hakawati"
 msgstr "From Hakawati"
 
+#: app/components/play/story-panel/story-memory-section.tsx:116
+msgid "Full text fits"
+msgstr "Full text fits"
+
 #: app/components/layout/settings/tale.tsx:47
 #: app/components/scenario/GameModeField.tsx:22
 #: app/pages/home/home.tsx:235
@@ -1819,7 +1823,7 @@ msgstr "Game Master mechanics"
 msgid "Game Master mode is still in development and sensitive to this prompt."
 msgstr "Game Master mode is still in development and sensitive to this prompt."
 
-#: app/components/play/context-usage-meter.tsx:349
+#: app/components/play/context-usage-meter.tsx:369
 msgid "Game Master rules"
 msgstr "Game Master rules"
 
@@ -1827,7 +1831,7 @@ msgstr "Game Master rules"
 msgid "Game Mode"
 msgstr "Game Mode"
 
-#: app/components/play/context-usage-meter.tsx:477
+#: app/components/play/context-usage-meter.tsx:504
 msgid "Game state"
 msgstr "Game state"
 
@@ -2019,8 +2023,8 @@ msgid "Import"
 msgstr "Import"
 
 #: app/components/play/story-panel/story-memory-section.tsx:116
-msgid "In context"
-msgstr "In context"
+#~ msgid "In context"
+#~ msgstr "In context"
 
 #: app/pages/scenarios/home.tsx:156
 msgid "In review"
@@ -2030,7 +2034,7 @@ msgstr "In review"
 msgid "In the LICENSES folder that comes with the app"
 msgstr "In the LICENSES folder that comes with the app"
 
-#: app/components/play/context-usage-meter.tsx:454
+#: app/components/play/context-usage-meter.tsx:481
 msgid "Includes {expandedChapters} compacted chapters in full"
 msgstr "Includes {expandedChapters} compacted chapters in full"
 
@@ -2082,7 +2086,7 @@ msgstr "Installing update…"
 msgid "Instructions"
 msgstr "Instructions"
 
-#: app/components/play/context-usage-meter.tsx:283
+#: app/components/play/context-usage-meter.tsx:303
 msgid "Instructions & notes"
 msgstr "Instructions & notes"
 
@@ -2700,7 +2704,7 @@ msgstr "Nothing..."
 msgid "Occultist"
 msgstr "Occultist"
 
-#: app/components/play/context-usage-meter.tsx:629
+#: app/components/play/context-usage-meter.tsx:656
 msgid "of prompt"
 msgstr "of prompt"
 
@@ -2719,7 +2723,7 @@ msgstr "Off for this device"
 msgid "Off-white with a teal accent."
 msgstr "Off-white with a teal accent."
 
-#: app/components/play/context-usage-meter.tsx:461
+#: app/components/play/context-usage-meter.tsx:488
 msgid "Older passages didn't fit"
 msgstr "Older passages didn't fit"
 
@@ -2825,11 +2829,12 @@ msgstr "Orbit"
 msgid "Other"
 msgstr "Other"
 
+#: app/components/play/context-usage-meter.tsx:447
 #: app/components/play/story-panel/story-memory-section.tsx:112
 msgid "Outdated"
 msgstr "Outdated"
 
-#: app/components/play/context-usage-meter.tsx:627
+#: app/components/play/context-usage-meter.tsx:654
 msgid "over limit"
 msgstr "over limit"
 
@@ -2847,7 +2852,7 @@ msgstr "Paired"
 msgid "Pairing was cancelled."
 msgstr "Pairing was cancelled."
 
-#: app/components/play/context-usage-meter.tsx:421
+#: app/components/play/context-usage-meter.tsx:442
 #: app/components/play/story-panel/story-memory-section.tsx:99
 msgid "Part {partNumber}"
 msgstr "Part {partNumber}"
@@ -2898,7 +2903,7 @@ msgstr "Pilot"
 msgid "Pin"
 msgstr "Pin"
 
-#: app/components/play/context-usage-meter.tsx:392
+#: app/components/play/context-usage-meter.tsx:412
 msgid "Pinned"
 msgstr "Pinned"
 
@@ -2921,7 +2926,7 @@ msgstr "Play"
 msgid "Play narration"
 msgstr "Play narration"
 
-#: app/components/play/context-usage-meter.tsx:285
+#: app/components/play/context-usage-meter.tsx:305
 msgid "Plot"
 msgstr "Plot"
 
@@ -2967,7 +2972,7 @@ msgstr "Profile incomplete"
 
 #: app/components/layout/settings/advanced.tsx:293
 #: app/components/layout/settings/advanced.tsx:337
-#: app/components/play/context-usage-meter.tsx:640
+#: app/components/play/context-usage-meter.tsx:667
 msgid "Prompt"
 msgstr "Prompt"
 
@@ -3285,8 +3290,8 @@ msgstr "Replace the cloud copy of “{first}”?"
 msgid "Replace this device's copy of “{first}”?"
 msgstr "Replace this device's copy of “{first}”?"
 
-#: app/components/play/context-usage-meter.tsx:295
-#: app/components/play/context-usage-meter.tsx:657
+#: app/components/play/context-usage-meter.tsx:315
+#: app/components/play/context-usage-meter.tsx:684
 msgid "Reply reserve"
 msgstr "Reply reserve"
 
@@ -3315,7 +3320,7 @@ msgstr "Report this scenario?"
 msgid "Request failed"
 msgstr "Request failed"
 
-#: app/components/play/context-usage-meter.tsx:679
+#: app/components/play/context-usage-meter.tsx:706
 msgid "Required sections exceed the prompt budget."
 msgstr "Required sections exceed the prompt budget."
 
@@ -3667,7 +3672,7 @@ msgstr "Select Model"
 msgid "Send"
 msgstr "Send"
 
-#: app/components/play/context-usage-meter.tsx:559
+#: app/components/play/context-usage-meter.tsx:586
 msgid "Send a turn to see how your context window is used."
 msgstr "Send a turn to see how your context window is used."
 
@@ -3734,7 +3739,7 @@ msgstr "Set up the Narrator to play"
 msgid "Settings"
 msgstr "Settings"
 
-#: app/components/play/context-usage-meter.tsx:684
+#: app/components/play/context-usage-meter.tsx:711
 msgid "Settings changed since last turn."
 msgstr "Settings changed since last turn."
 
@@ -3984,14 +3989,14 @@ msgstr "Story"
 msgid "Story card generator"
 msgstr "Story card generator"
 
-#: app/components/play/context-usage-meter.tsx:287
+#: app/components/play/context-usage-meter.tsx:307
 msgid "Story cards"
 msgstr "Story cards"
 
 #: app/components/layout/settings/advanced.tsx:65
 #: app/components/layout/settings/story-memory-rows.tsx:21
 #: app/components/layout/settings/story-memory-rows.tsx:25
-#: app/components/play/context-usage-meter.tsx:289
+#: app/components/play/context-usage-meter.tsx:309
 #: app/components/play/story-panel/story-memory-section.tsx:154
 #: app/components/play/story-panel/story-memory-section.tsx:284
 #: app/services/assistant/app-settings.ts:362
@@ -4003,11 +4008,11 @@ msgstr "Story compaction"
 msgid "Story compaction is off."
 msgstr "Story compaction is off."
 
-#: app/services/story-memory.ts:547
+#: app/services/story-memory.ts:563
 msgid "Story compaction paused for this session: {reason}"
 msgstr "Story compaction paused for this session: {reason}"
 
-#: app/components/play/context-usage-meter.tsx:291
+#: app/components/play/context-usage-meter.tsx:311
 msgid "Story history"
 msgstr "Story history"
 
@@ -4479,7 +4484,7 @@ msgstr "Transcribing..."
 msgid "trigger1, trigger2, trigger3"
 msgstr "trigger1, trigger2, trigger3"
 
-#: app/components/play/context-usage-meter.tsx:394
+#: app/components/play/context-usage-meter.tsx:414
 msgid "Triggered"
 msgstr "Triggered"
 
@@ -4692,7 +4697,7 @@ msgstr "View {name}"
 msgid "View all"
 msgstr "View all"
 
-#: app/components/play/context-usage-meter.tsx:817
+#: app/components/play/context-usage-meter.tsx:844
 msgid "View raw prompt"
 msgstr "View raw prompt"
 
@@ -4750,7 +4755,7 @@ msgstr "Who are you in this world?"
 msgid "Who have I met so far?"
 msgstr "Who have I met so far?"
 
-#: app/components/play/context-usage-meter.tsx:666
+#: app/components/play/context-usage-meter.tsx:693
 msgid "Window"
 msgstr "Window"
 
@@ -4806,7 +4811,7 @@ msgstr "Your current recovery key stops working when you continue."
 msgid "Your current recovery key will stop working."
 msgstr "Your current recovery key will stop working."
 
-#: app/components/play/context-usage-meter.tsx:486
+#: app/components/play/context-usage-meter.tsx:513
 msgid "Your input"
 msgstr "Your input"
 

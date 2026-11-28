@@ -501,12 +501,17 @@ let staleTimer: ReturnType<typeof setTimeout> | null = null;
 const failures = new Map<string, number>();
 const pausedTales = new Set<string>();
 
+function isPlayBusy(): boolean {
+  const activity = usePlayActivityStore.getState();
+  return activity.narrating > 0 || activity.assistantWriting > 0;
+}
+
 function canRunBackground(taleId: string): boolean {
   if (!storyMemoryEnabled() || pausedTales.has(taleId)) return false;
   if (useTaleStore.getState().id !== taleId || !isTaleInPlay(taleId)) {
     return false;
   }
-  if (usePlayActivityStore.getState().narrating > 0) return false;
+  if (isPlayBusy()) return false;
   return isModelRoleConfigured(useSettingsStore.getState().modelRoles.utility);
 }
 
@@ -514,7 +519,7 @@ function canRunInteractive(taleId: string): boolean {
   if (useTaleStore.getState().id !== taleId || !isTaleInPlay(taleId)) {
     return false;
   }
-  if (usePlayActivityStore.getState().narrating > 0) return false;
+  if (isPlayBusy()) return false;
   return isModelRoleConfigured(useSettingsStore.getState().modelRoles.utility);
 }
 
@@ -523,10 +528,20 @@ function activePlot(): string | undefined {
   return getPromptComponentContent(components, PromptComponentType.PLOT);
 }
 
-function stopOnNarration(controller: AbortController): () => void {
-  return usePlayActivityStore.subscribe((state) => {
-    if (state.narrating > 0) controller.abort();
+function stopOnConflict(controller: AbortController): () => void {
+  const unsubActivity = usePlayActivityStore.subscribe((state) => {
+    if (state.narrating > 0 || state.assistantWriting > 0) controller.abort();
   });
+  const unsubSettings =
+    typeof useSettingsStore.subscribe === "function"
+      ? useSettingsStore.subscribe((state) => {
+          if (state.storyMemory === false) controller.abort();
+        })
+      : () => undefined;
+  return () => {
+    unsubActivity();
+    unsubSettings();
+  };
 }
 
 function isQuietError(error: unknown, signal: AbortSignal): boolean {
@@ -783,7 +798,7 @@ async function runSerialized<T>(
   }
 
   const controller = new AbortController();
-  const unsubscribe = stopOnNarration(controller);
+  const unsubscribe = stopOnConflict(controller);
   let outcome: T | undefined;
 
   const run = (async () => {

@@ -18,7 +18,7 @@ and the app shows it in What's New and Updates.
 
 ### Fixed
 
-- Typing in the play composer no longer lags on long tales.
+- Typing and streaming on the play screen no longer lag on long tales.
 
 ## [v1.5.5] - 2026-11-26
 

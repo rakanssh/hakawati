@@ -46,7 +46,7 @@ import { useTaleStore } from "@/store/useTaleStore";
 function ChapterCard({
   chapter,
   partNumber,
-  inContext,
+  fullTextFits,
   busy,
   updating,
   helperReady,
@@ -55,7 +55,7 @@ function ChapterCard({
 }: {
   chapter: IndexedMemoryChapter;
   partNumber: number;
-  inContext: boolean;
+  fullTextFits: boolean;
   busy: boolean;
   updating: boolean;
   helperReady: boolean;
@@ -111,9 +111,9 @@ function ChapterCard({
             <span className="text-xs text-muted-foreground">
               <Trans>Outdated</Trans>
             </span>
-          ) : inContext ? (
+          ) : fullTextFits ? (
             <span className="text-xs text-muted-foreground">
-              <Trans>In context</Trans>
+              <Trans>Full text fits</Trans>
             </span>
           ) : null}
         </div>
@@ -402,7 +402,7 @@ export function StoryMemorySection() {
                   key={chapter.endEntryId}
                   chapter={chapter}
                   partNumber={index + 1}
-                  inContext={index >= activeChapterCount}
+                  fullTextFits={index >= activeChapterCount}
                   busy={activeHere}
                   updating={
                     activeHere &&

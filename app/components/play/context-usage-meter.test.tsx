@@ -146,4 +146,81 @@ describe("ContextUsageMeter", () => {
     expect(document.body.textContent).toContain("You are a storyteller.");
     expect(document.body.textContent).toContain("Action: Open the gate.");
   });
+
+  it("keeps a visible colored sliver on huge windows and clamps extreme percentages", () => {
+    useContextUsageStore.getState().recordSnapshot({
+      taleId: "tale-meter",
+      sentAt: Date.now(),
+      modelId: "huge-model",
+      modelName: "Huge Model",
+      gameMode: GameMode.STORY_TELLER,
+      contextLimit: 200_000,
+      contextWindow: 200_000,
+      maxTokens: 4_000,
+      promptBudget: 1,
+      usedTokens: 400,
+      sections: {
+        instructionsTokens: 200,
+        aiInstructionsTokens: 200,
+        gmPromptTokens: 0,
+        authorNoteTokens: 0,
+        continueNoteTokens: 0,
+        plotTokens: 0,
+        storyCardsTokens: 0,
+        memoryTokens: 100,
+        historyTokens: 0,
+        currentTurnTokens: 100,
+        gameStateTokens: 0,
+      },
+      includedCards: [],
+      includedChapters: [
+        {
+          endEntryId: "g1",
+          partNumber: 1,
+          folded: false,
+          stale: true,
+          tokens: 100,
+        },
+      ],
+      totalChapterCount: 1,
+      expandedChapterCount: 0,
+      droppedChapterCount: 0,
+      verbatimMessageCount: 0,
+      trimmedHistory: false,
+      storyMemoryEnabled: true,
+      messages: [{ role: "user", content: "Hello" }],
+    });
+
+    act(() => {
+      root.render(<ContextUsageMeter />);
+    });
+
+    const trigger = container.querySelector<HTMLButtonElement>(
+      'button[data-context-meter=""]',
+    );
+    expect(trigger?.getAttribute("aria-label")).toContain(">999%");
+    const coloredLengths = Array.from(trigger!.querySelectorAll("circle"))
+      .slice(1)
+      .filter(
+        (circle) => circle.getAttribute("stroke") !== "var(--muted-foreground)",
+      )
+      .map((circle) =>
+        Number.parseFloat(
+          (circle.getAttribute("stroke-dasharray") ?? "0").split(" ")[0],
+        ),
+      );
+    expect(coloredLengths.reduce((sum, len) => sum + len, 0)).toBeGreaterThan(
+      3.5,
+    );
+
+    act(() => trigger!.click());
+    expect(document.body.textContent).toContain(">999%");
+
+    const compactionButton = Array.from(
+      document.querySelectorAll("button"),
+    ).find((btn) => btn.textContent?.includes("Story compaction"));
+    expect(compactionButton).toBeDefined();
+    act(() => compactionButton!.click());
+    expect(document.body.textContent).toContain("Outdated");
+  });
 });

@@ -189,7 +189,7 @@ export async function generateChapterSummary(
   );
   const cleaned = cleanMemoryText(response.content);
   if (!cleaned) {
-    throw new Error("Story memory reply was empty.");
+    throw new Error("Story compaction reply was empty.");
   }
   return cleaned;
 }
@@ -214,7 +214,7 @@ export async function foldChaptersSummary(
   );
   const cleaned = cleanMemoryText(response.content);
   if (!cleaned) {
-    throw new Error("Story memory fold reply was empty.");
+    throw new Error("Story compaction fold reply was empty.");
   }
   return cleaned;
 }
