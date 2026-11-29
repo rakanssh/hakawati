@@ -12,7 +12,7 @@ Hakawati is a free and open-source AI text adventure for Windows, macOS, Linux,
 Android, and iOS. Bring your own inference with a ChatGPT sub, API key, or local model.
 
 Your tales and scenarios are saved on-device. You can also make a Hakawati cloud
-account for Free End-to-end encrypted tale sync between devices.
+account for free end-to-end encrypted tale sync between devices.
 
 [Download](https://github.com/rakanssh/hakawati/releases/latest) ·
 [Website](https://hakawati.dev) · [Changelog](CHANGELOG.md) ·
@@ -30,7 +30,7 @@ account for Free End-to-end encrypted tale sync between devices.
 
 ### Story Teller
 
-Classic mode, the AI narrator makes up the story as you play.
+Classic mode where   the AI narrator makes up the story as you play.
 
 ![Story Teller mode showing a tale and the player input](./.github/assets/story-teller.webp)
 
@@ -50,10 +50,10 @@ models handle it much better than others.
    a provider. Enter an API key if it asks for one. For a model on your own
    computer, pick **Local**. Hakawati looks for a running server, or you can
    enter its address.
-4. Choose a **Narrator** model. The **Helper**, which writes generated
+2. Choose a **Narrator** model. The **Helper**, which writes generated
    scenarios, story cards, and summaries, uses the Narrator's model unless you
    pick another.
-5. Press **Quickstart** on Home to have a tale made for you, or open a scenario
+4. Press **Quickstart** on Home to have a tale made for you, or open a scenario
    and press **Start Tale**.
 
 Hakawati doesn't come with a model or API credits. Your requests go to the
@@ -74,7 +74,7 @@ settings are under **Appearance**.
 ## Tales and scenarios
 
 A tale is a game in progress. A scenario is a starting point you can reuse 
-for as many tales as you like. You can Publish scenarios for other players to use!
+for as many tales as you like. You can publish scenarios for other players to use!
 
 ### Editing a scenario
 
@@ -110,13 +110,16 @@ Your ship is ${What is your ship's name? | options: The Skipper, Nebula}.
 ```
 
 The answers fill in the placeholders in the new tale. A question that appears
-twice is only asked once, with answers reused. [Scenario questions](SCENARIO_QUESTIONS.md)
+twice is only asked once, with answers reused. See [Scenario questions](SCENARIO_QUESTIONS.md)
 
 ## Hakawati assistant
 
 The app has a built-in assistant, also called Hakawati, that can do most things
 in the app for you. Open it with the Hakawati button or **Ctrl+K** (**⌘K** on
 macOS) and ask in plain words. 
+
+It'll use tool-calling to read your scenarios, tales, edit them, make story cards,
+and do pretty much anything other than playing the game.
 
 ## Accounts and cloud
 
@@ -127,7 +130,7 @@ signing in.
 An account adds tale sync and scenario publishing. Sign in and manage sync under
 **Settings → Account & Sync**.
 
-Sync is End-to-end encrypted, so keep your recovery key safe. You can activated
+Sync is end-to-end encrypted, so keep your recovery key safe. You can activate
 new devices via QR codes on an old device or by using the recovery key.
 
 ## Development
