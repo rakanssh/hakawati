@@ -20,7 +20,7 @@ and the app shows it in What's New and Updates.
 
 ### Changed
 
-- Dice rolls now turn off automatically after sending a turn, no longer consume a roll on Continue, and show as a badge in Story mode instead of inside the story text.
+- Dice rolls now turn off automatically after sending a turn and no longer consume a roll on Continue. Roll is off in Story mode, so rolls no longer end up in the story text.
 - Improved narrator, Game Master, continuation, and card/scenario generator prompts, and moved triggered Story Cards after history for better prompt caching and context focus.
 - Story card triggers in English and other European languages now match whole words (plurals still count), so "Ali" no longer triggers on "quality".
 

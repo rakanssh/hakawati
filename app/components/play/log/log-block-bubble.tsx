@@ -11,13 +11,11 @@ import {
 import {
   BrainCircuitIcon,
   ChevronDownIcon,
-  DicesIcon,
   Loader2Icon,
   Volume2Icon,
 } from "lucide-react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useSettingsStore } from "@/store";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -74,9 +72,6 @@ export function LogBlockBubble({
   useLatestPassageRail(storyRef, railRef, marksLatest);
 
   const actions: LLMAction[] = block.entries.flatMap((e) => e.actions || []);
-  const rolls = block.entries.flatMap((entry) =>
-    typeof entry.roll === "number" ? [{ id: entry.id, roll: entry.roll }] : [],
-  );
   const latestError = block.entries.at(-1)?.error;
   const hasActionError = block.entries.some((entry) => entry.isActionError);
   const thinkingEntries = block.entries
@@ -155,20 +150,6 @@ export function LogBlockBubble({
           </button>
         </CollapsibleTrigger>
       )}
-      {rolls.map((item) => (
-        <Badge
-          key={item.id}
-          variant="outline"
-          data-log-roll=""
-          className="border-primary/25 text-muted-foreground tabular-nums"
-        >
-          <DicesIcon
-            className="me-1.5 h-3.5 w-3.5 text-primary"
-            aria-hidden="true"
-          />
-          <span>{item.roll}/100</span>
-        </Badge>
-      ))}
       {actions.length > 0 && (
         <div className="flex flex-row flex-wrap gap-y-1">
           {actions.map((action, idx) => (
@@ -272,7 +253,7 @@ export function LogBlockBubble({
           </CollapsibleContent>
         </Collapsible>
       ) : (
-        (narration || actions.length > 0 || rolls.length > 0) && footerControls
+        (narration || actions.length > 0) && footerControls
       )}
     </div>
   );

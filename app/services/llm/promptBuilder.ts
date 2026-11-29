@@ -33,7 +33,6 @@ interface BuildMessageParams {
   lastMessage: {
     text: string;
     mode: LogEntryMode;
-    roll?: number;
   };
   components?: PromptComponent[];
   storyCards: StoryCard[];
@@ -94,11 +93,7 @@ export async function buildMessage(
 ${statsBlock}
 ${inventoryBlock}
 `;
-  const userMessageContent = injectMode(
-    lastMessage.text,
-    lastMessage.mode,
-    lastMessage.roll,
-  );
+  const userMessageContent = injectMode(lastMessage.text, lastMessage.mode);
   const userMessage =
     gameMode === GameMode.GM
       ? `${gameState}\n\n${userMessageContent}`
@@ -121,9 +116,7 @@ ${inventoryBlock}
   );
   const aiInstructionsMsg: ChatMessage = {
     role: "system",
-    content: INPUT_FORMAT_GUIDE
-      ? `${aiInstructions}\n\n${INPUT_FORMAT_GUIDE}`
-      : aiInstructions,
+    content: `${aiInstructions}\n\n${INPUT_FORMAT_GUIDE}`,
   };
   const gmPromptMsg: ChatMessage | null =
     gameMode === GameMode.GM ? { role: "system", content: systemPrompt } : null;

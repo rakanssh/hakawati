@@ -129,32 +129,18 @@ function stripOuterQuotes(text: string): string {
   return trimmed;
 }
 
-export function formatRollSuffix(roll?: number): string {
-  return roll !== undefined ? ` [Roll: ${roll}/100]` : "";
-}
-
-export function injectMode(
-  text: string,
-  mode?: LogEntryMode,
-  roll?: number,
-): string {
+export function injectMode(text: string, mode?: LogEntryMode): string {
   if (mode === LogEntryMode.CONTINUE) {
-    return `${getActiveContinuePrompt()}${formatRollSuffix(roll)}`;
+    return getActiveContinuePrompt();
   }
 
   let body = text;
-  let extractedRoll: string | undefined;
+  let rollSuffix = "";
   const match = TRAILING_ROLL_PATTERN.exec(body);
   if (match) {
-    extractedRoll = match[1];
+    rollSuffix = ` [Roll: ${match[1]}/100]`;
     body = body.slice(0, match.index);
   }
-  const rollSuffix =
-    roll !== undefined
-      ? formatRollSuffix(roll)
-      : extractedRoll !== undefined
-        ? ` [Roll: ${extractedRoll}/100]`
-        : "";
 
   if (mode === LogEntryMode.DIRECT) {
     return `[Director's Note: ${body}]${rollSuffix}`;

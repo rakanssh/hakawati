@@ -900,7 +900,7 @@ describe("assembleContextMessages", () => {
       expect(injectMode("", LogEntryMode.CONTINUE)).toBe("Continue the story.");
     });
 
-    it("places rolls outside Dialogue quotes, Director's Note brackets, and on Continue", () => {
+    it("places rolls outside Dialogue quotes and Director's Note brackets", () => {
       expect(injectMode("Hello [Roll: 42/100]", LogEntryMode.SAY)).toBe(
         'Dialogue: "Hello" [Roll: 42/100]',
       );
@@ -912,12 +912,6 @@ describe("assembleContextMessages", () => {
       ).toBe("[Director's Note: Make it rain] [Roll: 19/100]");
       expect(injectMode("Jump [Roll: 91/100]", LogEntryMode.DO)).toBe(
         "Action: Jump [Roll: 91/100]",
-      );
-      expect(injectMode("Jump [Roll: 10/100]", LogEntryMode.DO, 88)).toBe(
-        "Action: Jump [Roll: 88/100]",
-      );
-      expect(injectMode("", LogEntryMode.CONTINUE, 77)).toBe(
-        "Continue the story. [Roll: 77/100]",
       );
     });
   });

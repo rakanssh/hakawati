@@ -256,7 +256,7 @@ describe("promptBuilder", () => {
       expect(userMsg.content).toBe('Dialogue: "Hello there"');
     });
 
-    it("should place roll outside SAY quotes, DIRECT brackets, and on CONTINUE", async () => {
+    it("should place roll outside SAY quotes and DIRECT brackets", async () => {
       const sayResult = await buildMessage({
         log: [],
         stats: [],
@@ -287,23 +287,6 @@ describe("promptBuilder", () => {
       });
       expect(directResult.messages.at(-1)?.content).toBe(
         "[Director's Note: Make it scary] [Roll: 21/100]",
-      );
-
-      const continueResult = await buildMessage({
-        log: [],
-        stats: [],
-        inventory: [],
-        lastMessage: {
-          text: "",
-          mode: LogEntryMode.CONTINUE,
-          roll: 83,
-        },
-        storyCards: [],
-        model: createMockModel(),
-        gameMode: GameMode.STORY_TELLER,
-      });
-      expect(continueResult.messages.at(-1)?.content).toBe(
-        "Continue the story. [Roll: 83/100]",
       );
     });
 

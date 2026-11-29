@@ -165,7 +165,7 @@ export function PlayInputControls({
             onClick={() =>
               setAction({
                 type: mode,
-                isRolling: action.isRolling,
+                isRolling: mode !== LogEntryMode.STORY && action.isRolling,
               })
             }
             className={cn(
@@ -220,7 +220,7 @@ export function PlayInputControls({
               isRolling: !action.isRolling,
             })
           }
-          disabled={loading}
+          disabled={loading || action.type === LogEntryMode.STORY}
           className={cn(
             "flex shrink-0 items-center justify-center gap-1.5 border text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
             "rounded-xs",

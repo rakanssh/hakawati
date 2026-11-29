@@ -82,23 +82,4 @@ describe("LogBlockBubble", () => {
       "A stat or item change failed",
     );
   });
-
-  it("renders a roll badge for Story entries with a stored roll without altering prose", () => {
-    const container = renderBlock([
-      gm({
-        id: "story-1",
-        text: "You force the iron latch. ",
-        isStoryInput: true,
-        roll: 42,
-      }),
-      gm({ id: "gm-2", text: "The bolt gives way." }),
-    ]);
-
-    expect(container.querySelector("[data-log-story]")?.textContent).toBe(
-      "You force the iron latch. The bolt gives way.",
-    );
-    expect(container.querySelector("[data-log-roll]")?.textContent).toBe(
-      "42/100",
-    );
-  });
 });

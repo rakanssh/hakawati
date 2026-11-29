@@ -62,7 +62,6 @@ interface UsePlaySessionReturn {
 
 type ExecuteLlmSendOptions = {
   continueChain?: boolean;
-  roll?: number;
   persistence?: GenerationPersistence;
   sessionRevision?: number;
 };
@@ -518,7 +517,7 @@ export function usePlaySession(
 
         try {
           const sendResult = await send(
-            { text: payloadText, mode, roll: options.roll },
+            { text: payloadText, mode },
             {
               onStoryStream: (storyChunk) => {
                 if (!isCurrentSession()) return;
@@ -705,9 +704,9 @@ export function usePlaySession(
       return;
     }
 
-    const wasRolling = action.isRolling;
-    const roll = wasRolling ? rollD100() : undefined;
     const logMode: LogEntryMode = action.type;
+    const wasRolling = action.isRolling && logMode !== LogEntryMode.STORY;
+    const roll = wasRolling ? rollD100() : undefined;
     const sessionRevision = sessionRevisionRef.current;
     const clearRoll = () => {
       if (!wasRolling) return;
@@ -731,24 +730,20 @@ export function usePlaySession(
         mode: LogEntryMode.STORY,
         chainId: lastChainId,
         isStoryInput: true,
-        ...(roll !== undefined ? { roll } : {}),
       };
       addLog(storyEntry);
       setInput("");
-      clearRoll();
       try {
         await saveTurn(taleId, [storyEntry]);
       } catch (error) {
         console.error("Failed to save pending story entry:", error);
         removeTrailingEntries([storyEntry]);
         setInput(input);
-        restoreRoll();
         showSaveError();
         return;
       }
       void executeLlmSend("", LogEntryMode.CONTINUE, {
         continueChain: true,
-        roll,
         persistence: {
           type: "new-turn",
           pendingEntries: [storyEntry],
@@ -818,7 +813,6 @@ export function usePlaySession(
     if (isStoryInput(lastEntry)) {
       void executeLlmSend("", LogEntryMode.CONTINUE, {
         continueChain: true,
-        roll: lastEntry.roll,
         persistence: { type: "continuation" },
       });
       return;
@@ -832,7 +826,6 @@ export function usePlaySession(
       removeLastLogEntry();
       void executeLlmSend("", LogEntryMode.CONTINUE, {
         continueChain: true,
-        roll: prevEntry.roll,
         persistence: { type: "retry-entry", previousEntry: lastEntry },
       });
       return;

@@ -748,7 +748,6 @@ describe("usePlaySession", () => {
           {
             text: "Pick the lock [Roll: 73/100]",
             mode: LogEntryMode.DO,
-            roll: undefined,
           },
           expect.any(Object),
         );
@@ -786,32 +785,24 @@ describe("usePlaySession", () => {
       }
     });
 
-    it("stores Roll on Story entries, keeps prose clean, and reuses it on Retry", async () => {
-      const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.41); // roll = 42
-      const opening: LogEntry = {
-        id: "gm-1",
-        role: LogEntryRole.GM,
-        text: "The hall waits.",
-        chainId: "gm-1",
-      };
-      useTaleStore.setState({ log: [opening], totalLogCount: 1 });
+    it("never rolls for Story turns", async () => {
+      useTaleStore.setState({
+        log: [
+          {
+            id: "gm-1",
+            role: LogEntryRole.GM,
+            text: "The hall waits.",
+            chainId: "gm-1",
+          },
+        ],
+        totalLogCount: 1,
+      });
       persistenceMocks.saveTurn.mockResolvedValue(undefined);
       persistenceMocks.completePendingTurn.mockResolvedValue(undefined);
-      persistenceMocks.retryEntry.mockResolvedValue(undefined);
-      persistenceMocks.undoToEntryCount.mockResolvedValue(undefined);
-      llmMocks.send
-        .mockImplementationOnce(async (_message, callbacks) => {
-          callbacks.onStoryStream("The lock jams.");
-          return { status: "completed" };
-        })
-        .mockImplementationOnce(async (_message, callbacks) => {
-          callbacks.onStoryStream("The bolt gives way.");
-          return { status: "completed" };
-        })
-        .mockImplementationOnce(async (_message, callbacks) => {
-          callbacks.onStoryStream("Rust flakes onto your sleeve.");
-          return { status: "completed" };
-        });
+      llmMocks.send.mockImplementationOnce(async (_message, callbacks) => {
+        callbacks.onStoryStream("The lock jams.");
+        return { status: "completed" };
+      });
       const harness = renderSessionHarness();
 
       try {
@@ -827,56 +818,17 @@ describe("usePlaySession", () => {
         });
         await flushAsyncWork();
 
-        expect(harness.controls.action.isRolling).toBe(false);
-        expect(useTaleStore.getState().log[1]).toMatchObject({
-          text: "\n\nYou force the iron latch. ",
-          isStoryInput: true,
-          roll: 42,
-        });
-        expect(llmMocks.send).toHaveBeenNthCalledWith(
-          1,
-          {
-            text: "\n\nYou force the iron latch. ",
-            mode: LogEntryMode.CONTINUE,
-            roll: 42,
-          },
-          expect.any(Object),
+        expect(useTaleStore.getState().log[1].text).toBe(
+          "\n\nYou force the iron latch. ",
         );
-
-        // Retrying the GM reply immediately after Story+Roll preserves the roll.
-        act(() => {
-          harness.controls.handleRetry();
-        });
-        await flushAsyncWork();
-        expect(llmMocks.send).toHaveBeenNthCalledWith(
-          2,
+        expect(llmMocks.send).toHaveBeenCalledWith(
           {
             text: "\n\nYou force the iron latch. ",
             mode: LogEntryMode.CONTINUE,
-            roll: 42,
-          },
-          expect.any(Object),
-        );
-
-        // Undoing the GM reply and retrying the Story entry itself preserves the roll too.
-        act(() => {
-          harness.controls.handleUndo();
-        });
-        act(() => {
-          harness.controls.handleRetry();
-        });
-        await flushAsyncWork();
-        expect(llmMocks.send).toHaveBeenNthCalledWith(
-          3,
-          {
-            text: "\n\nYou force the iron latch. ",
-            mode: LogEntryMode.CONTINUE,
-            roll: 42,
           },
           expect.any(Object),
         );
       } finally {
-        randomSpy.mockRestore();
         harness.cleanup();
       }
     });
@@ -919,7 +871,6 @@ describe("usePlaySession", () => {
           {
             text: "The bridge sways. ",
             mode: LogEntryMode.CONTINUE,
-            roll: undefined,
           },
           expect.any(Object),
         );
