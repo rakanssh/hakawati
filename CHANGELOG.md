@@ -15,14 +15,14 @@ and the app shows it in What's New and Updates.
 
 ### Added
 
-- Automatic Story Compaction: Instead of being dropped, older parts of the tale will now be automatically compacted into a summary, so that the narrator retains old events and facts. You can examine or alter summaries in the Story tab. (Can be disabled in settings)
-- Context usage meter on the play screen showing how the last prompt used the context window, with an expandable breakdown and raw prompt viewer.
+- Story compaction: once a tale outgrows the context window, the Helper summarizes older passages so the narrator still remembers them. You can read and edit the summaries in the Story tab, or turn compaction off in the AI tab.
+- A context usage meter on the play screen shows how much of the context window the last prompt used, with a breakdown and the full prompt.
 
 ### Changed
 
-- Dice rolls now turn off automatically after sending a turn and no longer consume a roll on Continue. Roll is off in Story mode, so rolls no longer end up in the story text.
-- Improved narrator, Game Master, continuation, and card/scenario generator prompts, and moved triggered Story Cards after history for better prompt caching and context focus.
-- Story card triggers in English and other European languages now match whole words (plurals still count), so "Ali" no longer triggers on "quality".
+- Better narrator, Game Master and generator prompts. Replies can be cheaper and faster on providers that cache prompts.
+- Story card triggers match whole words, plurals included, so "Ali" no longer matches "quality". Triggers in other scripts, such as Arabic, still match inside words.
+- Roll turns off after each turn you send, Continue no longer uses it up, and it's unavailable in Story mode.
 
 ### Fixed
 
