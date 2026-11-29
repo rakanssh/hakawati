@@ -4,7 +4,7 @@ import {
   MEMORY_CAP_SHARE,
   type IndexedMemoryChapter,
 } from "@/lib/story-memory";
-import { getActiveStorytellerPrompt } from "@/prompts";
+import { getActiveStorytellerPrompt, INPUT_FORMAT_GUIDE } from "@/prompts";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTaleStore } from "@/store/useTaleStore";
 import { PromptComponentType } from "@/types";
@@ -77,7 +77,7 @@ export function estimateHistoryBudget(taleId: string): number {
     .map((card) => `${card.title}\n${card.content}`)
     .join("\n");
   const estimatedFixed =
-    countTokens(aiInstructions) +
+    countTokens(`${aiInstructions}\n\n${INPUT_FORMAT_GUIDE}`) +
     countTokens(plot) +
     countTokens(authorNote) +
     countTokens(pinnedCards) +
