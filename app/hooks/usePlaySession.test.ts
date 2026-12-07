@@ -992,7 +992,7 @@ describe("usePlaySession", () => {
       }
     });
 
-    it("restores a failed submit draft to its original tale without clobbering a switched tale", async () => {
+    it("keeps the original tale draft intact if saveTurn fails after switching tales", async () => {
       let rejectSave!: (error: Error) => void;
       persistenceMocks.saveTurn.mockReturnValueOnce(
         new Promise<void>((_resolve, reject) => {
@@ -1047,54 +1047,6 @@ describe("usePlaySession", () => {
       }
     });
 
-    it("recovers a failed rolled submit alongside a newer unrolled draft without leaking Roll", async () => {
-      let rejectSave!: (error: Error) => void;
-      persistenceMocks.saveTurn.mockReturnValueOnce(
-        new Promise<void>((_resolve, reject) => {
-          rejectSave = reject;
-        }),
-      );
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
-      const harness = renderSessionHarness();
-
-      try {
-        act(() => {
-          harness.controls.setAction({
-            type: LogEntryMode.DO,
-            isRolling: true,
-          });
-          harness.controls.setInput("First attempt");
-        });
-
-        let submitting!: Promise<void>;
-        act(() => {
-          submitting = harness.controls.handleSubmit();
-        });
-
-        act(() => {
-          harness.controls.setInput("Already typing something new");
-        });
-
-        await act(async () => {
-          rejectSave(new Error("Disk full"));
-          await submitting;
-        });
-
-        expect(harness.controls.input).toBe(
-          "First attempt\n\nAlready typing something new",
-        );
-        expect(harness.controls.action).toEqual({
-          type: LogEntryMode.DO,
-          isRolling: false,
-        });
-      } finally {
-        consoleError.mockRestore();
-        harness.cleanup();
-      }
-    });
-
     it("persists undone player text and mode across remounts", () => {
       persistenceMocks.undoToEntryCount.mockResolvedValueOnce(undefined);
       useTaleStore.setState({
@@ -1123,76 +1075,6 @@ describe("usePlaySession", () => {
         expect(secondMount.controls.action.type).toBe(LogEntryMode.SAY);
       } finally {
         secondMount.cleanup();
-      }
-    });
-
-    it("reconciles an interrupted submission against the saved tale log", () => {
-      localStorage.setItem(
-        "composer-draft:tale-1",
-        JSON.stringify({
-          text: "",
-          action: { type: LogEntryMode.SAY, isRolling: false },
-          updatedAt: 100,
-          pending: {
-            id: "entry-unsaved",
-            text: "Hold the gate!",
-            action: { type: LogEntryMode.SAY, isRolling: true },
-          },
-        }),
-      );
-      localStorage.setItem(
-        "composer-draft:tale-2",
-        JSON.stringify({
-          text: "",
-          action: { type: LogEntryMode.DO, isRolling: false },
-          updatedAt: 100,
-          pending: {
-            id: "entry-saved",
-            text: "Already saved turn",
-            action: { type: LogEntryMode.DO, isRolling: true },
-          },
-        }),
-      );
-      useComposerDraftStore.getState().hydrateDrafts();
-
-      // Entry missing from tale-1 log -> restored to composer with original Roll.
-      const unsavedHarness = renderSessionHarness();
-      try {
-        expect(unsavedHarness.controls.input).toBe("Hold the gate!");
-        expect(unsavedHarness.controls.action).toEqual({
-          type: LogEntryMode.SAY,
-          isRolling: true,
-        });
-      } finally {
-        unsavedHarness.cleanup();
-      }
-
-      // Entry already saved in tale-2 log -> cleared without restoring duplicate text.
-      useTaleStore.setState({
-        ...useTaleStore.getInitialState(),
-        id: "tale-2",
-        log: [
-          {
-            id: "entry-saved",
-            role: LogEntryRole.PLAYER,
-            mode: LogEntryMode.DO,
-            text: "Already saved turn",
-          },
-        ],
-        totalLogCount: 1,
-      });
-      const savedHarness = renderSessionHarness();
-      try {
-        expect(savedHarness.controls.input).toBe("");
-        expect(savedHarness.controls.action).toEqual({
-          type: LogEntryMode.DO,
-          isRolling: false,
-        });
-        expect(
-          useComposerDraftStore.getState().drafts["tale-2"],
-        ).toBeUndefined();
-      } finally {
-        savedHarness.cleanup();
       }
     });
   });

@@ -354,6 +354,7 @@ export function usePlaySession(
   const assistantWriting = usePlayActivityStore(
     (state) => state.assistantWriting > 0,
   );
+  const saving = persisting || assistantWriting;
   const narratorConfig = useSettingsStore((state) => state.modelRoles.narrator);
   const randomSeed = useSettingsStore((state) => state.randomSeed);
 
@@ -361,23 +362,11 @@ export function usePlaySession(
     useTaleStore();
 
   const taleId = useTaleStore((state) => state.id);
-  const loadingTaleId = useTaleStore((state) => state.loadingTaleId);
-  const log = useTaleStore((state) => state.log);
   const draft = useComposerDraftStore((state) =>
     getComposerDraft(state.drafts, taleId),
   );
   const input = draft.text;
   const action = draft.action;
-  const pendingSubmission = draft.pending;
-  const saving = persisting || assistantWriting || Boolean(pendingSubmission);
-
-  useEffect(() => {
-    if (!taleId || !pendingSubmission || loadingTaleId === taleId) return;
-    useComposerDraftStore.getState().reconcileInterruptedSubmission(
-      taleId,
-      log.some((entry) => entry.id === pendingSubmission.id),
-    );
-  }, [taleId, loadingTaleId, log, pendingSubmission]);
 
   const setInput: Dispatch<SetStateAction<string>> = useCallback(
     (next) => {
@@ -739,23 +728,16 @@ export function usePlaySession(
     const wasRolling = action.isRolling && logMode !== LogEntryMode.STORY;
     const roll = wasRolling ? rollD100() : undefined;
     const sessionRevision = sessionRevisionRef.current;
-    const entryId = nanoid();
-    const startSubmission = () => {
-      useComposerDraftStore.getState().beginSubmission(submittedTaleId, {
-        id: entryId,
-        text: submittedInput,
-        action: { type: logMode, isRolling: wasRolling },
-      });
-    };
-    const completeSubmission = () => {
-      useComposerDraftStore
-        .getState()
-        .commitSubmission(submittedTaleId, entryId);
-    };
-    const failSubmission = () => {
-      useComposerDraftStore
-        .getState()
-        .rollbackSubmission(submittedTaleId, entryId);
+    const clearSubmittedDraft = () => {
+      const drafts = useComposerDraftStore.getState();
+      drafts.setDraftText(submittedTaleId, (current) =>
+        current === submittedInput ? "" : current,
+      );
+      if (wasRolling) {
+        drafts.setDraftAction(submittedTaleId, (current) =>
+          current.isRolling ? { ...current, isRolling: false } : current,
+        );
+      }
     };
 
     if (logMode === LogEntryMode.STORY) {
@@ -763,7 +745,7 @@ export function usePlaySession(
       const previousLogCount = useTaleStore.getState().totalLogCount;
       const lastChainId = useTaleStore.getState().log.at(-1)?.chainId;
       const storyEntry: LogEntry = {
-        id: entryId,
+        id: nanoid(),
         role: LogEntryRole.GM,
         text: "\n\n" + submittedInput + " ",
         mode: LogEntryMode.STORY,
@@ -771,17 +753,15 @@ export function usePlaySession(
         isStoryInput: true,
       };
       addLog(storyEntry);
-      startSubmission();
       try {
         await saveTurn(submittedTaleId, [storyEntry]);
       } catch (error) {
         console.error("Failed to save pending story entry:", error);
         removeTrailingEntries([storyEntry]);
-        failSubmission();
         showSaveError();
         return;
       }
-      completeSubmission();
+      clearSubmittedDraft();
       void executeLlmSend("", LogEntryMode.CONTINUE, {
         continueChain: true,
         persistence: {
@@ -803,23 +783,21 @@ export function usePlaySession(
           : submittedInput;
       const previousLogCount = useTaleStore.getState().totalLogCount;
       const playerEntry: LogEntry = {
-        id: entryId,
+        id: nanoid(),
         role: LogEntryRole.PLAYER,
         text: finalMessage,
         mode: logMode,
       };
       addLog(playerEntry);
-      startSubmission();
       try {
         await saveTurn(submittedTaleId, [playerEntry]);
       } catch (error) {
         console.error("Failed to save pending player entry:", error);
         removeTrailingEntries([playerEntry]);
-        failSubmission();
         showSaveError();
         return;
       }
-      completeSubmission();
+      clearSubmittedDraft();
       void executeLlmSend(finalMessage, logMode, {
         persistence: {
           type: "new-turn",

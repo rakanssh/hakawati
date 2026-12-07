@@ -137,7 +137,7 @@ describe("composer draft store", () => {
     }
   });
 
-  it("sanitizes corrupted entries and preserves pending submissions for reconciliation", () => {
+  it("sanitizes corrupted entries on hydration", () => {
     localStorage.setItem(
       `${COMPOSER_DRAFT_KEY_PREFIX}empty`,
       JSON.stringify({ text: "", action: { type: "do", isRolling: false } }),
@@ -159,19 +159,6 @@ describe("composer draft store", () => {
       }),
     );
     localStorage.setItem(
-      `${COMPOSER_DRAFT_KEY_PREFIX}crashedSubmit`,
-      JSON.stringify({
-        text: "",
-        action: { type: "say", isRolling: false },
-        updatedAt: 200,
-        pending: {
-          id: "sub-1",
-          text: "Hold the gate!",
-          action: { type: "say", isRolling: true },
-        },
-      }),
-    );
-    localStorage.setItem(
       `${COMPOSER_DRAFT_KEY_PREFIX}corrupted`,
       "not-valid-json{",
     );
@@ -180,7 +167,6 @@ describe("composer draft store", () => {
     const drafts = useComposerDraftStore.getState().drafts;
 
     expect(Object.keys(drafts).sort()).toEqual([
-      "crashedSubmit",
       "storyWithRoll",
       "unknownMode",
     ]);
@@ -193,15 +179,6 @@ describe("composer draft store", () => {
       text: "Still keep text",
       action: { type: LogEntryMode.DO, isRolling: true },
       updatedAt: 100,
-    });
-    expect(drafts.crashedSubmit).toMatchObject({
-      text: "",
-      action: { type: LogEntryMode.SAY, isRolling: false },
-      pending: {
-        id: "sub-1",
-        text: "Hold the gate!",
-        action: { type: LogEntryMode.SAY, isRolling: true },
-      },
     });
   });
 
