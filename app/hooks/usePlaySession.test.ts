@@ -879,4 +879,142 @@ describe("usePlaySession", () => {
       }
     });
   });
+
+  describe("retrying and continuing without a user turn", () => {
+    it.each(["handleRetry", "handleContinue"] as const)(
+      "generates an opening reply via %s when the log is empty",
+      async (method) => {
+        persistenceMocks.saveTurn.mockResolvedValueOnce(undefined);
+        llmMocks.send.mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("Fog creeps across the harbor.");
+          return { status: "completed" };
+        });
+        const harness = renderSessionHarness();
+
+        try {
+          act(() => harness.controls[method]());
+          await flushAsyncWork();
+
+          expect(llmMocks.send).toHaveBeenCalledWith(
+            { text: "", mode: LogEntryMode.CONTINUE },
+            expect.any(Object),
+          );
+          expect(
+            useTaleStore.getState().log.map((entry) => entry.text),
+          ).toEqual(["Fog creeps across the harbor."]);
+          expect(persistenceMocks.saveTurn).toHaveBeenCalledWith("tale-1", [
+            expect.objectContaining({ text: "Fog creeps across the harbor." }),
+          ]);
+        } finally {
+          harness.cleanup();
+        }
+      },
+    );
+
+    it.each(["handleRetry", "handleContinue"] as const)(
+      "resends a trailing player or Direct entry via %s after its reply was undone",
+      async (method) => {
+        const directEntry: LogEntry = {
+          id: "direct-1",
+          role: LogEntryRole.PLAYER,
+          mode: LogEntryMode.DIRECT,
+          text: "Start in a rainy tavern.",
+        };
+        useTaleStore.setState({ log: [directEntry], totalLogCount: 1 });
+        persistenceMocks.saveTurn.mockResolvedValueOnce(undefined);
+        llmMocks.send.mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("Rain drums against the tavern shutters.");
+          return { status: "completed" };
+        });
+        const harness = renderSessionHarness();
+
+        try {
+          act(() => harness.controls[method]());
+          await flushAsyncWork();
+
+          expect(llmMocks.send).toHaveBeenCalledWith(
+            { text: "Start in a rainy tavern.", mode: LogEntryMode.DIRECT },
+            expect.any(Object),
+          );
+          expect(
+            useTaleStore.getState().log.map((entry) => entry.text),
+          ).toEqual([
+            "Start in a rainy tavern.",
+            "Rain drums against the tavern shutters.",
+          ]);
+          expect(persistenceMocks.saveTurn).toHaveBeenCalledWith("tale-1", [
+            expect.objectContaining({
+              text: "Rain drums against the tavern shutters.",
+            }),
+          ]);
+        } finally {
+          harness.cleanup();
+        }
+      },
+    );
+
+    it("retries a standalone opening GM entry and restores it if aborted before text", async () => {
+      const opening: LogEntry = {
+        id: "gm-opening",
+        role: LogEntryRole.GM,
+        text: "First opening.",
+        chainId: "gm-opening",
+      };
+      useTaleStore.setState({ log: [opening], totalLogCount: 1 });
+      persistenceMocks.retryEntry.mockResolvedValueOnce(undefined);
+      llmMocks.send
+        .mockResolvedValueOnce({
+          status: "aborted",
+          error: new DOMException("Aborted", "AbortError"),
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("Second opening.");
+          return { status: "completed" };
+        });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+        expect(useTaleStore.getState().log).toEqual([opening]);
+        expect(persistenceMocks.retryEntry).not.toHaveBeenCalled();
+
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+        expect(llmMocks.send).toHaveBeenLastCalledWith(
+          { text: "", mode: LogEntryMode.CONTINUE },
+          expect.any(Object),
+        );
+        expect(persistenceMocks.retryEntry).toHaveBeenCalledWith(
+          "tale-1",
+          opening,
+          expect.objectContaining({ text: "Second opening." }),
+        );
+        expect(useTaleStore.getState().log.map((entry) => entry.text)).toEqual([
+          "Second opening.",
+        ]);
+      } finally {
+        harness.cleanup();
+      }
+    });
+
+    it("keeps the last GM entry intact when Retry runs with no narrator model configured", () => {
+      const opening: LogEntry = {
+        id: "gm-opening",
+        role: LogEntryRole.GM,
+        text: "Do not drop me.",
+      };
+      useTaleStore.setState({ log: [opening], totalLogCount: 1 });
+      useSettingsStore.setState(useSettingsStore.getInitialState());
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => harness.controls.handleRetry());
+        expect(llmMocks.send).not.toHaveBeenCalled();
+        expect(useTaleStore.getState().log).toEqual([opening]);
+      } finally {
+        harness.cleanup();
+      }
+    });
+  });
 });

@@ -15,6 +15,10 @@ and the app shows it in What's New and Updates.
 
 - Keyboard shortcuts on the play screen: Alt+1–4 (⌥1–4 on macOS) switch turn modes and Alt+D (⌥D on macOS) toggles Roll.
 
+### Fixed
+
+- Retry and Continue now work even when there is no player turn ahead of the narrator, such as on an empty tale, a standalone opening, or after undoing a reply.
+
 ## [v1.6.0] - 2026-11-29
 
 ### Added

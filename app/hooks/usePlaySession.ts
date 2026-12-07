@@ -450,11 +450,12 @@ export function usePlaySession(
           const lastGm = [...currentLog]
             .reverse()
             .find((e) => e.role === LogEntryRole.GM);
-          if (!lastGm) {
+          if (lastGm) {
+            payloadText = lastGm.text;
+          } else if (continueChain) {
             console.error("No GM entry to continue.");
             return null;
           }
-          payloadText = lastGm.text;
         }
 
         let gmResponseId: string;
@@ -668,7 +669,23 @@ export function usePlaySession(
       return;
     }
     const lastEntry = useTaleStore.getState().log.at(-1);
-    if (lastEntry?.role !== LogEntryRole.GM) return;
+    if (!lastEntry) {
+      void executeLlmSend("", LogEntryMode.CONTINUE, {
+        continueChain: false,
+        persistence: { type: "continuation" },
+      });
+      return;
+    }
+    if (lastEntry.role === LogEntryRole.PLAYER) {
+      void executeLlmSend(
+        lastEntry.text,
+        lastEntry.mode ?? LogEntryMode.STORY,
+        {
+          persistence: { type: "continuation" },
+        },
+      );
+      return;
+    }
     const nextText = lastEntry.text + " ";
     updateLogEntry(lastEntry.id, {
       text: nextText,
@@ -802,12 +819,29 @@ export function usePlaySession(
 
   const handleRetry = useCallback(() => {
     if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
+    if (!isModelRoleConfigured(narratorConfig)) {
+      toast.error("No narrator model selected. Choose one in Settings.");
+      return;
+    }
     randomSeed();
 
     const stateLog = useTaleStore.getState().log;
     const lastEntry = stateLog.at(-1);
-    if (lastEntry?.role !== LogEntryRole.GM) {
-      console.warn("Cannot retry, last entry is not GM.");
+    if (!lastEntry) {
+      void executeLlmSend("", LogEntryMode.CONTINUE, {
+        continueChain: false,
+        persistence: { type: "continuation" },
+      });
+      return;
+    }
+    if (lastEntry.role === LogEntryRole.PLAYER) {
+      void executeLlmSend(
+        lastEntry.text,
+        lastEntry.mode ?? LogEntryMode.STORY,
+        {
+          persistence: { type: "continuation" },
+        },
+      );
       return;
     }
     if (isStoryInput(lastEntry)) {
@@ -845,8 +879,20 @@ export function usePlaySession(
       );
       return;
     }
-    console.warn("Cannot retry, log state is not as expected.");
-  }, [loading, saving, taleId, executeLlmSend, removeLastLogEntry, randomSeed]);
+    removeLastLogEntry();
+    void executeLlmSend("", LogEntryMode.CONTINUE, {
+      continueChain: false,
+      persistence: { type: "retry-entry", previousEntry: lastEntry },
+    });
+  }, [
+    loading,
+    saving,
+    taleId,
+    narratorConfig,
+    executeLlmSend,
+    removeLastLogEntry,
+    randomSeed,
+  ]);
 
   const handleUndo = useCallback(() => {
     if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
