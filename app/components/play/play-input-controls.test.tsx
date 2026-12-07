@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action } from "@/lib/play-utils";
 import { LogEntryMode } from "@/types/log.type";
 import type { useSpeechRecorder } from "@/hooks/useSpeechRecorder";
+import { usePlayActivityStore } from "@/store/usePlayActivityStore";
 import { PlayInputControls } from "./play-input-controls";
 
 const speech = vi.hoisted(() => ({
@@ -91,6 +92,7 @@ describe("PlayInputControls while transcribing", () => {
   });
 
   it("cancels the transcription with Escape", () => {
+    expect(usePlayActivityStore.getState().speech).toBe(1);
     act(() => {
       globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
@@ -499,11 +501,27 @@ describe("PlayInputControls keyboard shortcuts", () => {
     act(() => retryButton.click());
     expect(onRetry).toHaveBeenLastCalledWith();
 
-    // Open steer popover via split chevron trigger and click a quick chip.
+    // Open steer popover via split chevron trigger, confirm second click closes it, then reopen and click a quick chip.
     const steerTrigger = container.querySelector<HTMLButtonElement>(
       'button[data-steer-retry-trigger=""]',
     )!;
-    act(() => steerTrigger.click());
+    const clickTrigger = () => {
+      act(() => {
+        steerTrigger.dispatchEvent(
+          new Event("pointerdown", { bubbles: true, cancelable: true }),
+        );
+        steerTrigger.click();
+      });
+    };
+    clickTrigger();
+    expect(
+      document.body.querySelector('[data-steer-retry-popover=""]'),
+    ).not.toBeNull();
+    clickTrigger();
+    expect(
+      document.body.querySelector('[data-steer-retry-popover=""]'),
+    ).toBeNull();
+    clickTrigger();
 
     const chips = Array.from(
       document.body.querySelectorAll<HTMLButtonElement>(

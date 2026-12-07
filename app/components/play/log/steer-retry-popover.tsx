@@ -3,11 +3,7 @@ import { SendIcon } from "lucide-react";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
 interface SteerRetryPopoverProps {
@@ -76,7 +72,7 @@ export function SteerRetryPopover({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverAnchor asChild>{children}</PopoverAnchor>
+      {children}
       <PopoverContent
         side="top"
         align={align}

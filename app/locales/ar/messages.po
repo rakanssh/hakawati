@@ -4888,3 +4888,7 @@ msgstr "توجيه إعادة المحاولة"
 #: app/components/play/log/steer-retry-popover.tsx:119
 msgid "What should change?"
 msgstr "ما الذي تريد تغييره؟"
+
+#: app/components/play/context-usage-meter.tsx:384
+msgid "Rewrite guidance"
+msgstr "توجيه إعادة الصياغة"

@@ -20,6 +20,7 @@ import {
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useSettingsStore } from "@/store";
 import { Button } from "@/components/ui/button";
+import { PopoverTrigger } from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
@@ -210,21 +211,20 @@ export function LogBlockBubble({
           disabled={steerRetry.disabled}
           align="start"
         >
-          <button
-            type="button"
-            data-passage-steer=""
-            disabled={steerRetry.disabled}
-            onClick={() => setSteerOpen(!steerOpen)}
-            aria-label={t`Steer retry`}
-            aria-expanded={steerOpen}
-            aria-haspopup="dialog"
-            className="inline-flex h-7 items-center gap-1 rounded-xs border border-border/60 bg-background/50 px-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-          >
-            <SlidersHorizontalIcon className="size-3" />
-            <span>
-              <Trans>Steer</Trans>
-            </span>
-          </button>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-passage-steer=""
+              disabled={steerRetry.disabled}
+              aria-label={t`Steer retry`}
+              className="inline-flex h-7 items-center gap-1 rounded-xs border border-border/60 bg-background/50 px-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            >
+              <SlidersHorizontalIcon className="size-3" />
+              <span>
+                <Trans>Steer</Trans>
+              </span>
+            </button>
+          </PopoverTrigger>
         </SteerRetryPopover>
       )}
       {actions.length > 0 && (

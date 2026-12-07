@@ -4888,3 +4888,7 @@ msgstr "Steer retry"
 #: app/components/play/log/steer-retry-popover.tsx:119
 msgid "What should change?"
 msgstr "What should change?"
+
+#: app/components/play/context-usage-meter.tsx:384
+msgid "Rewrite guidance"
+msgstr "Rewrite guidance"

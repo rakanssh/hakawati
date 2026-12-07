@@ -34,6 +34,7 @@ import {
   useSpeechInput,
 } from "@/components/speech/speech-input";
 import { ContextUsageMeter } from "@/components/play/context-usage-meter";
+import { beginPlayActivity } from "@/store/usePlayActivityStore";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   useCallback,
@@ -232,6 +233,10 @@ export function PlayInputControls({
   } satisfies Record<InputActionMode, string>;
 
   const composerControlsLocked = speechRecorder.status !== "idle";
+  useEffect(() => {
+    if (!composerControlsLocked) return;
+    return beginPlayActivity("speech");
+  }, [composerControlsLocked]);
   const [steerRetryOpen, setSteerRetryOpen] = useState(false);
   const openSteerRetry = useCallback(() => setSteerRetryOpen(true), []);
   const selectMode = useCallback(

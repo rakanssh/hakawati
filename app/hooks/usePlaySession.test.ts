@@ -1179,6 +1179,7 @@ describe("usePlaySession", () => {
         totalLogCount: 2,
       });
       persistenceMocks.retryTurn.mockResolvedValue(undefined);
+      persistenceMocks.retryEntry.mockResolvedValue(undefined);
       persistenceMocks.saveTurn.mockResolvedValue(undefined);
       persistenceMocks.completePendingTurn.mockResolvedValue(undefined);
       llmMocks.send
@@ -1207,7 +1208,7 @@ describe("usePlaySession", () => {
           "A mild sting fades quickly.",
         );
 
-        // Switch back to take 1 -> restores HP = 80 and persists via retryTurn.
+        // Switch back to take 1 -> restores HP = 80 and persists via retryEntry.
         await act(async () => {
           await harness.controls.handleSelectTake(0);
         });
@@ -1216,17 +1217,14 @@ describe("usePlaySession", () => {
         expect(useTaleStore.getState().log.at(-1)?.text).toBe(
           "Bitter poison burns your throat.",
         );
-        expect(persistenceMocks.retryTurn).toHaveBeenLastCalledWith(
+        expect(persistenceMocks.retryEntry).toHaveBeenLastCalledWith(
           "tale-1",
-          [
-            playerEntry,
-            expect.objectContaining({ text: "A mild sting fades quickly." }),
-          ],
-          [playerEntry, take1],
+          expect.objectContaining({ text: "A mild sting fades quickly." }),
+          take1,
         );
 
-        // Failed swap rolls back both text and GM stats cleanly.
-        persistenceMocks.retryTurn.mockRejectedValueOnce(
+        // Failed swap rolls back locally when log was not reloaded, and reconciles activeIndex after a reload.
+        persistenceMocks.retryEntry.mockRejectedValueOnce(
           new Error("Disk full"),
         );
         const consoleError = vi
@@ -1235,12 +1233,26 @@ describe("usePlaySession", () => {
         await act(async () => {
           await harness.controls.handleSelectTake(1);
         });
-        consoleError.mockRestore();
         expect(usePassageTakesStore.getState().active?.activeIndex).toBe(0);
         expect(useTaleStore.getState().stats[0].value).toBe(80);
         expect(useTaleStore.getState().log.at(-1)?.id).toBe("gm-1");
 
-        // Submitting the next turn clears in-memory alternate takes.
+        // Simulate showSavedTale reloading the saved tail before retryEntry rejects.
+        persistenceMocks.retryEntry.mockImplementationOnce(async () => {
+          useTaleStore.setState({
+            log: [playerEntry, take1],
+            stats: [{ name: "HP", value: 80, range: [0, 100] }],
+          });
+          throw new Error("Reloaded saved tale");
+        });
+        await act(async () => {
+          await harness.controls.handleSelectTake(1);
+        });
+        consoleError.mockRestore();
+        expect(usePassageTakesStore.getState().active?.activeIndex).toBe(0);
+        expect(useTaleStore.getState().log.at(-1)?.id).toBe("gm-1");
+
+        // Submitting the next turn clears in-memory alternate takes once saved.
         act(() => harness.controls.setInput("Leave the room"));
         await act(async () => {
           await harness.controls.handleSubmit();
@@ -1248,6 +1260,129 @@ describe("usePlaySession", () => {
         await flushAsyncWork();
         expect(usePassageTakesStore.getState().active).toBeNull();
       } finally {
+        harness.cleanup();
+      }
+    });
+
+    it("preserves manual stat/inventory edits, live rewrites, chapter index, and prior takes across errors", async () => {
+      const playerEntry: LogEntry = {
+        id: "player-1",
+        role: LogEntryRole.PLAYER,
+        mode: LogEntryMode.DO,
+        text: "Drink the vial",
+      };
+      const take1: LogEntry = {
+        id: "gm-1",
+        role: LogEntryRole.GM,
+        text: "Bitter poison burns your throat.",
+        memory: {
+          fromId: "player-1",
+          text: "You drank the vial.",
+        },
+        actions: [{ type: "MODIFY_STAT", payload: { name: "HP", value: -20 } }],
+        actionState: {
+          before: {
+            stats: [{ name: "HP", value: 100, range: [0, 100] }],
+            inventory: [],
+          },
+          after: {
+            stats: [{ name: "HP", value: 80, range: [0, 100] }],
+            inventory: [],
+          },
+        },
+      };
+      useTaleStore.setState({
+        stats: [{ name: "HP", value: 80, range: [0, 100] }],
+        inventory: [],
+        log: [playerEntry, take1],
+        memoryChapters: [
+          {
+            endEntryId: "gm-1",
+            startIndex: 0,
+            endIndex: 1,
+            fromId: "player-1",
+            text: "You drank the vial.",
+          },
+        ],
+        totalLogCount: 2,
+      });
+      persistenceMocks.retryTurn.mockResolvedValue(undefined);
+      persistenceMocks.retryEntry.mockResolvedValue(undefined);
+      llmMocks.send
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onActionsReady([
+            { type: "MODIFY_STAT", payload: { name: "HP", value: -5 } },
+          ]);
+          callbacks.onStoryStream("A mild sting fades quickly.");
+          return { status: "completed" };
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          const error = new Error("Rate limited");
+          callbacks.onError(error);
+          return { status: "error", error };
+        });
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const harness = renderSessionHarness();
+
+      try {
+        // Retry 1 -> creates take 2.
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+        expect(usePassageTakesStore.getState().active?.takes).toHaveLength(2);
+        const take2Id = useTaleStore.getState().log.at(-1)!.id;
+
+        // Empty provider error on retry 2 restores take 2 and keeps prior takes.
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+        expect(useTaleStore.getState().log.at(-1)?.id).toBe(take2Id);
+        expect(usePassageTakesStore.getState().active?.takes).toHaveLength(2);
+
+        // Failed submit save keeps active takes intact.
+        persistenceMocks.saveTurn.mockRejectedValueOnce(new Error("Disk full"));
+        act(() => harness.controls.setInput("Leave the room"));
+        await act(async () => {
+          await harness.controls.handleSubmit();
+        });
+        expect(usePassageTakesStore.getState().active?.takes).toHaveLength(2);
+
+        // Live edit (e.g. Assistant rewrite) and manual inventory/stat edits survive take switch.
+        act(() => {
+          useTaleStore
+            .getState()
+            .updateLogEntry(take2Id, { text: "Assistant polished take 2." });
+          useTaleStore.getState().modifyStat("HP", -45); // 95 -> 50
+          useTaleStore.getState().addToInventory("Antidote");
+        });
+
+        await act(async () => {
+          await harness.controls.handleSelectTake(0);
+        });
+        expect(useTaleStore.getState().stats[0].value).toBe(50);
+        expect(useTaleStore.getState().inventory.map((i) => i.name)).toEqual([
+          "Antidote",
+        ]);
+        // Chapter index is restored when returning to take 1.
+        expect(
+          useTaleStore
+            .getState()
+            .memoryChapters.map((chapter) => chapter.endEntryId),
+        ).toEqual(["gm-1"]);
+
+        // Switching back to take 2 preserves the Assistant rewrite and manual edits.
+        await act(async () => {
+          await harness.controls.handleSelectTake(1);
+        });
+        expect(useTaleStore.getState().log.at(-1)?.text).toBe(
+          "Assistant polished take 2.",
+        );
+        expect(useTaleStore.getState().stats[0].value).toBe(50);
+        expect(useTaleStore.getState().inventory.map((i) => i.name)).toEqual([
+          "Antidote",
+        ]);
+      } finally {
+        consoleError.mockRestore();
         harness.cleanup();
       }
     });

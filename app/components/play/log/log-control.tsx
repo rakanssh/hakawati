@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
@@ -218,73 +219,74 @@ export function RetryControl({
       disabled={isDisabled}
       align="start"
     >
-      <div className="inline-flex shrink-0 items-center">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size={showLabel ? "default" : "icon"}
-              className={cn(
-                historyButtonClass,
-                className,
-                showLabel && "rounded-e-none pe-2",
-              )}
-              onClick={handleRetryClick}
-              onContextMenu={(event) => {
-                if (isDisabled) return;
-                event.preventDefault();
-                setOpen(true);
-              }}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={cancelLongPress}
-              onPointerCancel={cancelLongPress}
-              onPointerLeave={cancelLongPress}
-              disabled={isDisabled}
-              aria-label={t`Retry`}
-            >
-              <RefreshCwIcon className="size-5" strokeWidth={1.5} />
-              {showLabel && (
-                <span className="composer-command-label">{t`Retry`}</span>
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top">
-            <Trans>Retry (Ctrl+R)</Trans>
-          </TooltipContent>
-        </Tooltip>
-        {showLabel && (
+      <PopoverAnchor asChild>
+        <div className="inline-flex shrink-0 items-center">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
-                data-steer-retry-trigger=""
+                size={showLabel ? "default" : "icon"}
                 className={cn(
                   historyButtonClass,
-                  "h-10 w-7 rounded-s-none px-0",
-                  open && "bg-muted/60 text-foreground",
+                  className,
+                  showLabel && "rounded-e-none pe-2",
                 )}
-                onClick={() => setOpen(!open)}
+                onClick={handleRetryClick}
+                onContextMenu={(event) => {
+                  if (isDisabled) return;
+                  event.preventDefault();
+                  setOpen(true);
+                }}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={cancelLongPress}
+                onPointerCancel={cancelLongPress}
+                onPointerLeave={cancelLongPress}
                 disabled={isDisabled}
-                aria-label={t`Steer retry`}
-                aria-expanded={open}
-                aria-haspopup="dialog"
+                aria-label={t`Retry`}
               >
-                <ChevronDownIcon className="size-3.5" strokeWidth={1.75} />
+                <RefreshCwIcon className="size-5" strokeWidth={1.5} />
+                {showLabel && (
+                  <span className="composer-command-label">{t`Retry`}</span>
+                )}
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top">
-              <Trans>Steer retry</Trans>
-              <span dir="ltr" className="ms-2 opacity-70">
-                Ctrl+Shift+R
-              </span>
+              <Trans>Retry (Ctrl+R)</Trans>
             </TooltipContent>
           </Tooltip>
-        )}
-      </div>
+          {showLabel && (
+            <Tooltip>
+              <PopoverTrigger asChild>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-steer-retry-trigger=""
+                    className={cn(
+                      historyButtonClass,
+                      "h-10 w-7 rounded-s-none px-0",
+                      open && "bg-muted/60 text-foreground",
+                    )}
+                    disabled={isDisabled}
+                    aria-label={t`Steer retry`}
+                  >
+                    <ChevronDownIcon className="size-3.5" strokeWidth={1.75} />
+                  </Button>
+                </TooltipTrigger>
+              </PopoverTrigger>
+              <TooltipContent side="top">
+                <Trans>Steer retry</Trans>
+                <span dir="ltr" className="ms-2 opacity-70">
+                  Ctrl+Shift+R
+                </span>
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
+      </PopoverAnchor>
     </SteerRetryPopover>
   );
 }

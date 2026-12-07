@@ -5,9 +5,6 @@ export const MAX_PASSAGE_TAKES = 20;
 
 export interface ActivePassageTakes {
   taleId: string;
-  /** "turn" swaps [playerEntry, take] via retryTurn; "entry" swaps take via retryEntry. */
-  kind: "turn" | "entry";
-  playerEntry?: LogEntry;
   takes: LogEntry[];
   activeIndex: number;
 }
@@ -16,7 +13,7 @@ interface PassageTakesStoreType {
   active: ActivePassageTakes | null;
   setTakes: (next: ActivePassageTakes | null) => void;
   setActiveIndex: (index: number) => void;
-  updateActiveTake: (entryId: string, patch: Partial<LogEntry>) => void;
+  replaceTake: (index: number, entry: LogEntry) => void;
   clearTakes: () => void;
 }
 
@@ -38,7 +35,7 @@ export const usePassageTakesStore = create<PassageTakesStoreType>()((set) => ({
         0,
         Math.min(takes.length - 1, next.activeIndex - offset),
       );
-      return { active: { ...next, takes, activeIndex } };
+      return { active: { taleId: next.taleId, takes, activeIndex } };
     }),
   setActiveIndex: (index) =>
     set((state) => {
@@ -52,13 +49,13 @@ export const usePassageTakesStore = create<PassageTakesStoreType>()((set) => ({
       }
       return { active: { ...state.active, activeIndex: index } };
     }),
-  updateActiveTake: (entryId, patch) =>
+  replaceTake: (index, entry) =>
     set((state) => {
-      if (!state.active) return state;
-      const idx = state.active.takes.findIndex((entry) => entry.id === entryId);
-      if (idx < 0) return state;
-      const takes = state.active.takes.map((entry, i) =>
-        i === idx ? { ...entry, ...patch } : entry,
+      if (!state.active || index < 0 || index >= state.active.takes.length) {
+        return state;
+      }
+      const takes = state.active.takes.map((take, i) =>
+        i === index ? entry : take,
       );
       return { active: { ...state.active, takes } };
     }),

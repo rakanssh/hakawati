@@ -251,6 +251,7 @@ ${inventoryBlock}
         gmPromptTokens,
         authorNoteTokens,
         continueNoteTokens,
+        steerNoteTokens,
         plotTokens,
         storyCardsTokens: breakdown.storyBookTokens,
         memoryTokens: breakdown.memoryTokens,

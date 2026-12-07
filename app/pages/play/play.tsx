@@ -1,6 +1,8 @@
 import { useTaleStore } from "@/store/useTaleStore";
-import { usePassageTakesStore } from "@/store/usePassageTakesStore";
-import { waitForPlayActivity } from "@/store/usePlayActivityStore";
+import {
+  usePlayActivityStore,
+  waitForPlayActivity,
+} from "@/store/usePlayActivityStore";
 import { cn } from "@/lib/utils";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout";
@@ -89,6 +91,7 @@ export default function Play() {
   const isBackfillingMemory = useStoryMemoryStatusStore(
     (state) => state.taleId === taleId && state.activity === "backfilling",
   );
+  const speechBusy = usePlayActivityStore((state) => state.speech > 0);
   const { isMobilePlatform } = useIsMobile();
   const { lastPlayedTaleId } = useLastPlayedStore();
   const { load, loading: isLoadingTale } = useLoadTale();
@@ -326,7 +329,6 @@ export default function Play() {
             )
           : undefined;
       updateLogEntry(entryId, updates);
-      usePassageTakesStore.getState().updateActiveTake(entryId, updates);
       void editEntry(taleId, entryId, updates)
         .then(() => {
           if (markedChapter && !markedChapter.folded) {
@@ -396,7 +398,9 @@ export default function Play() {
             narration={narration}
             onSelectTake={handleSelectTake}
             onSteerRetry={handleRetry}
-            actionsDisabled={loading || saving || isBackfillingMemory}
+            actionsDisabled={
+              loading || saving || isBackfillingMemory || speechBusy
+            }
           />
           <div className="flex flex-col">
             <StoryMemoryBanner isStreaming={loading} />
