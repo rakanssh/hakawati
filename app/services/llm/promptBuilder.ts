@@ -34,6 +34,8 @@ interface BuildMessageParams {
     text: string;
     mode: LogEntryMode;
   };
+  /** Ephemeral one-shot rewrite guidance injected into lateMeta without polluting the log. */
+  steerNote?: string;
   components?: PromptComponent[];
   storyCards: StoryCard[];
   model: LLMModel;
@@ -49,6 +51,7 @@ export async function buildMessage(
     stats,
     inventory,
     lastMessage,
+    steerNote,
     storyCards,
     model,
     components = [],
@@ -137,9 +140,17 @@ ${inventoryBlock}
           content: `**Continue Note:**\n${getActiveContinueAuthorNote()}`,
         }
       : null;
+  const trimmedSteerNote = steerNote?.trim();
+  const steerNoteMsg: ChatMessage | null = trimmedSteerNote
+    ? {
+        role: "system",
+        content: `**Rewrite Guidance (this turn only):**\n${trimmedSteerNote}`,
+      }
+    : null;
   const lateMeta: ChatMessage[] = [];
   if (authorNoteMsg) lateMeta.push(authorNoteMsg);
   if (continueNoteMsg) lateMeta.push(continueNoteMsg);
+  if (steerNoteMsg) lateMeta.push(steerNoteMsg);
 
   // Only the current turn is supplied separately; earlier repeated commands
   // still belong in the conversation history.
@@ -209,6 +220,7 @@ ${inventoryBlock}
   const continueNoteTokens = continueNoteMsg
     ? countMessageTokens([continueNoteMsg])
     : 0;
+  const steerNoteTokens = steerNoteMsg ? countMessageTokens([steerNoteMsg]) : 0;
   const currentTurnTokens = countMessageTokens([userMsg]);
   const gameStateTokens =
     gameMode === GameMode.GM
@@ -233,7 +245,8 @@ ${inventoryBlock}
           aiInstructionsTokens +
           gmPromptTokens +
           authorNoteTokens +
-          continueNoteTokens,
+          continueNoteTokens +
+          steerNoteTokens,
         aiInstructionsTokens,
         gmPromptTokens,
         authorNoteTokens,

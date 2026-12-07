@@ -11,7 +11,10 @@ import {
 import {
   BrainCircuitIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   Loader2Icon,
+  SlidersHorizontalIcon,
   Volume2Icon,
 } from "lucide-react";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -24,6 +27,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useLatestPassageRail } from "@/hooks/useLatestPassageRail";
+import { SteerRetryPopover } from "./steer-retry-popover";
 import { StoryText } from "./story-text";
 
 interface LogBlockBubbleProps {
@@ -42,6 +46,17 @@ interface LogBlockBubbleProps {
     isActive: boolean;
     onNarrate: () => void;
   };
+  passageTakes?: {
+    index: number;
+    count: number;
+    disabled?: boolean;
+    onPrev: () => void;
+    onNext: () => void;
+  };
+  steerRetry?: {
+    disabled?: boolean;
+    onSteer: (note: string) => void;
+  };
 }
 
 export function LogBlockBubble({
@@ -55,9 +70,12 @@ export function LogBlockBubble({
   editDisabled,
   highlightedEntryId,
   narration,
+  passageTakes,
+  steerRetry,
 }: LogBlockBubbleProps) {
   const { t } = useLingui();
   const [thinkingOpen, setThinkingOpen] = useState(false);
+  const [steerOpen, setSteerOpen] = useState(false);
   const thinkingVisibility = useSettingsStore(
     (state) => state.thinkingVisibility,
   );
@@ -149,6 +167,65 @@ export function LogBlockBubble({
             />
           </button>
         </CollapsibleTrigger>
+      )}
+      {passageTakes && passageTakes.count > 1 && (
+        <div
+          data-passage-takes=""
+          className="inline-flex h-7 items-center gap-0.5 rounded-xs border border-border/60 bg-background/50 px-1 text-xs text-muted-foreground"
+        >
+          <button
+            type="button"
+            onClick={passageTakes.onPrev}
+            disabled={passageTakes.disabled || passageTakes.index === 0}
+            aria-label={t`Previous take`}
+            className="inline-flex size-5 items-center justify-center rounded-xs transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronLeftIcon className="size-3.5 rtl:scale-x-[-1]" />
+          </button>
+          <span
+            data-passage-takes-count=""
+            className="min-w-[2.25rem] text-center tabular-nums"
+          >
+            {passageTakes.index + 1} / {passageTakes.count}
+          </span>
+          <button
+            type="button"
+            onClick={passageTakes.onNext}
+            disabled={
+              passageTakes.disabled ||
+              passageTakes.index >= passageTakes.count - 1
+            }
+            aria-label={t`Next take`}
+            className="inline-flex size-5 items-center justify-center rounded-xs transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronRightIcon className="size-3.5 rtl:scale-x-[-1]" />
+          </button>
+        </div>
+      )}
+      {steerRetry && (
+        <SteerRetryPopover
+          open={steerOpen}
+          onOpenChange={setSteerOpen}
+          onSteer={steerRetry.onSteer}
+          disabled={steerRetry.disabled}
+          align="start"
+        >
+          <button
+            type="button"
+            data-passage-steer=""
+            disabled={steerRetry.disabled}
+            onClick={() => setSteerOpen(!steerOpen)}
+            aria-label={t`Steer retry`}
+            aria-expanded={steerOpen}
+            aria-haspopup="dialog"
+            className="inline-flex h-7 items-center gap-1 rounded-xs border border-border/60 bg-background/50 px-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+          >
+            <SlidersHorizontalIcon className="size-3" />
+            <span>
+              <Trans>Steer</Trans>
+            </span>
+          </button>
+        </SteerRetryPopover>
       )}
       {actions.length > 0 && (
         <div className="flex flex-row flex-wrap gap-y-1">
@@ -253,7 +330,11 @@ export function LogBlockBubble({
           </CollapsibleContent>
         </Collapsible>
       ) : (
-        (narration || actions.length > 0) && footerControls
+        (narration ||
+          actions.length > 0 ||
+          (passageTakes && passageTakes.count > 1) ||
+          steerRetry) &&
+        footerControls
       )}
     </div>
   );

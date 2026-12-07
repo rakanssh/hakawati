@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiPreset, ApiType } from "@/types/api.type";
 import { LogEntryMode, LogEntryRole, type LogEntry } from "@/types/log.type";
 import { useTaleStore } from "@/store/useTaleStore";
+import { usePassageTakesStore } from "@/store/usePassageTakesStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 
 i18n.load("en", {});
@@ -92,6 +93,7 @@ describe("usePlaySession", () => {
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     ).IS_REACT_ACT_ENVIRONMENT = true;
     vi.clearAllMocks();
+    usePassageTakesStore.getState().clearTakes();
     useTaleStore.setState({
       ...useTaleStore.getInitialState(),
       id: "tale-1",
@@ -1085,6 +1087,166 @@ describe("usePlaySession", () => {
         act(() => harness.controls.handleRetry());
         expect(llmMocks.send).not.toHaveBeenCalled();
         expect(useTaleStore.getState().log).toEqual([opening]);
+      } finally {
+        harness.cleanup();
+      }
+    });
+  });
+
+  describe("steered retry and passage swipes", () => {
+    it("passes an ephemeral steerNote on steered retry and omits it on plain retry", async () => {
+      const playerEntry: LogEntry = {
+        id: "player-1",
+        role: LogEntryRole.PLAYER,
+        mode: LogEntryMode.DO,
+        text: "Open the chest",
+      };
+      const firstGm: LogEntry = {
+        id: "gm-1",
+        role: LogEntryRole.GM,
+        text: "It is full of coins.",
+      };
+      useTaleStore.setState({
+        log: [playerEntry, firstGm],
+        totalLogCount: 2,
+      });
+      persistenceMocks.retryTurn.mockResolvedValue(undefined);
+      llmMocks.send
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("A trap snaps shut.");
+          return { status: "completed" };
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("Dust rises from the lid.");
+          return { status: "completed" };
+        });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => harness.controls.handleRetry("Raise the stakes"));
+        await flushAsyncWork();
+
+        expect(llmMocks.send).toHaveBeenNthCalledWith(
+          1,
+          {
+            text: "Open the chest",
+            mode: LogEntryMode.DO,
+            steerNote: "Raise the stakes",
+          },
+          expect.any(Object),
+        );
+
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+
+        expect(llmMocks.send).toHaveBeenNthCalledWith(
+          2,
+          { text: "Open the chest", mode: LogEntryMode.DO },
+          expect.any(Object),
+        );
+      } finally {
+        harness.cleanup();
+      }
+    });
+
+    it("keeps alternate takes on retry, restores GM actionState when switching, and clears on next turn", async () => {
+      const playerEntry: LogEntry = {
+        id: "player-1",
+        role: LogEntryRole.PLAYER,
+        mode: LogEntryMode.DO,
+        text: "Drink the vial",
+      };
+      const take1: LogEntry = {
+        id: "gm-1",
+        role: LogEntryRole.GM,
+        text: "Bitter poison burns your throat.",
+        actions: [{ type: "MODIFY_STAT", payload: { name: "HP", value: -20 } }],
+        actionState: {
+          before: {
+            stats: [{ name: "HP", value: 100, range: [0, 100] }],
+            inventory: [],
+          },
+          after: {
+            stats: [{ name: "HP", value: 80, range: [0, 100] }],
+            inventory: [],
+          },
+        },
+      };
+      useTaleStore.setState({
+        stats: [{ name: "HP", value: 80, range: [0, 100] }],
+        inventory: [],
+        log: [playerEntry, take1],
+        totalLogCount: 2,
+      });
+      persistenceMocks.retryTurn.mockResolvedValue(undefined);
+      persistenceMocks.saveTurn.mockResolvedValue(undefined);
+      persistenceMocks.completePendingTurn.mockResolvedValue(undefined);
+      llmMocks.send
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onActionsReady([
+            { type: "MODIFY_STAT", payload: { name: "HP", value: -5 } },
+          ]);
+          callbacks.onStoryStream("A mild sting fades quickly.");
+          return { status: "completed" };
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("You step outside.");
+          return { status: "completed" };
+        });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+
+        const takesState = usePassageTakesStore.getState().active;
+        expect(takesState?.takes).toHaveLength(2);
+        expect(takesState?.activeIndex).toBe(1);
+        expect(useTaleStore.getState().stats[0].value).toBe(95);
+        expect(useTaleStore.getState().log.at(-1)?.text).toBe(
+          "A mild sting fades quickly.",
+        );
+
+        // Switch back to take 1 -> restores HP = 80 and persists via retryTurn.
+        await act(async () => {
+          await harness.controls.handleSelectTake(0);
+        });
+        expect(usePassageTakesStore.getState().active?.activeIndex).toBe(0);
+        expect(useTaleStore.getState().stats[0].value).toBe(80);
+        expect(useTaleStore.getState().log.at(-1)?.text).toBe(
+          "Bitter poison burns your throat.",
+        );
+        expect(persistenceMocks.retryTurn).toHaveBeenLastCalledWith(
+          "tale-1",
+          [
+            playerEntry,
+            expect.objectContaining({ text: "A mild sting fades quickly." }),
+          ],
+          [playerEntry, take1],
+        );
+
+        // Failed swap rolls back both text and GM stats cleanly.
+        persistenceMocks.retryTurn.mockRejectedValueOnce(
+          new Error("Disk full"),
+        );
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => undefined);
+        await act(async () => {
+          await harness.controls.handleSelectTake(1);
+        });
+        consoleError.mockRestore();
+        expect(usePassageTakesStore.getState().active?.activeIndex).toBe(0);
+        expect(useTaleStore.getState().stats[0].value).toBe(80);
+        expect(useTaleStore.getState().log.at(-1)?.id).toBe("gm-1");
+
+        // Submitting the next turn clears in-memory alternate takes.
+        act(() => harness.controls.setInput("Leave the room"));
+        await act(async () => {
+          await harness.controls.handleSubmit();
+        });
+        await flushAsyncWork();
+        expect(usePassageTakesStore.getState().active).toBeNull();
       } finally {
         harness.cleanup();
       }

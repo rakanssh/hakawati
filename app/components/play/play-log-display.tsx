@@ -13,6 +13,7 @@ import {
 } from "@/lib/play-utils";
 import { useActiveMemoryChapterCount } from "@/hooks/useActiveMemoryChapterCount";
 import { useSettingsStore, useTaleStore } from "@/store";
+import { usePassageTakesStore } from "@/store/usePassageTakesStore";
 import { useStoryPanelStore } from "@/store/useStoryPanelStore";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -32,6 +33,9 @@ interface PlayLogDisplayProps {
     loadingItemId: string | null;
     onNarrate: (item: NarrationItem) => void;
   };
+  onSelectTake?: (index: number) => void;
+  onSteerRetry?: (steerNote: string) => void;
+  actionsDisabled?: boolean;
 }
 
 export const PlayLogDisplay = memo(function PlayLogDisplay({
@@ -45,6 +49,9 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
   viewportRef,
   onViewportScroll,
   narration,
+  onSelectTake,
+  onSteerRetry,
+  actionsDisabled = false,
 }: PlayLogDisplayProps) {
   const disableEdits = isStreaming || editDisabled;
   const { t } = useLingui();
@@ -53,7 +60,9 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
     (state) => state.highlightLatestSection,
   );
   const storyMemory = useSettingsStore((state) => state.storyMemory);
+  const taleId = useTaleStore((state) => state.id);
   const memoryChapters = useTaleStore((state) => state.memoryChapters);
+  const activeTakes = usePassageTakesStore((state) => state.active);
   const activeChapterCount = useActiveMemoryChapterCount(isStreaming);
   const boundaryEntryId =
     activeChapterCount > 0
@@ -163,6 +172,36 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
                 const isLastBlock = blockIndex === displayBlocks.length - 1;
                 const isStreamingBlock =
                   isStreaming && isLastBlock && block.role === LogEntryRole.GM;
+                const lastBlockEntryId = block.entries.at(-1)?.id;
+                const blockPassageTakes =
+                  isLastBlock &&
+                  !isStreamingBlock &&
+                  block.role === LogEntryRole.GM &&
+                  onSelectTake &&
+                  activeTakes &&
+                  activeTakes.taleId === taleId &&
+                  activeTakes.takes.length > 1 &&
+                  lastBlockEntryId ===
+                    activeTakes.takes[activeTakes.activeIndex]?.id
+                    ? {
+                        index: activeTakes.activeIndex,
+                        count: activeTakes.takes.length,
+                        disabled: actionsDisabled,
+                        onPrev: () => onSelectTake(activeTakes.activeIndex - 1),
+                        onNext: () => onSelectTake(activeTakes.activeIndex + 1),
+                      }
+                    : undefined;
+                const blockSteerRetry =
+                  isMobilePlatform &&
+                  isLastBlock &&
+                  !isStreamingBlock &&
+                  block.role === LogEntryRole.GM &&
+                  onSteerRetry
+                    ? {
+                        disabled: actionsDisabled,
+                        onSteer: onSteerRetry,
+                      }
+                    : undefined;
                 const blockNarrationItem = getLogBlockNarrationItem(block);
                 const blockNarration =
                   narration && blockNarrationItem
@@ -200,6 +239,8 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
                               : undefined
                           }
                           narration={blockNarration}
+                          passageTakes={blockPassageTakes}
+                          steerRetry={blockSteerRetry}
                         />
                       ) : (
                         block.entries.map((entry) => {

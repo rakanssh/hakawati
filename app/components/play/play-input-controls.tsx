@@ -38,6 +38,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import {
   useCallback,
   useEffect,
+  useState,
   type Dispatch,
   type SetStateAction,
 } from "react";
@@ -53,7 +54,7 @@ interface PlayInputControlsProps {
   saving: boolean;
   locked?: boolean;
   onContinue: () => void;
-  onRetry: () => void;
+  onRetry: (steerNote?: string) => void;
   onUndo: () => void;
   onRedo: () => void;
 }
@@ -231,6 +232,8 @@ export function PlayInputControls({
   } satisfies Record<InputActionMode, string>;
 
   const composerControlsLocked = speechRecorder.status !== "idle";
+  const [steerRetryOpen, setSteerRetryOpen] = useState(false);
+  const openSteerRetry = useCallback(() => setSteerRetryOpen(true), []);
   const selectMode = useCallback(
     (mode: InputActionMode) => {
       setAction({
@@ -257,10 +260,11 @@ export function PlayInputControls({
     handleUndo: onUndo,
     handleRedo: onRedo,
     handleRetry: onRetry,
+    onOpenSteerRetry: openSteerRetry,
     handleStop: onStop,
     loading,
     saving,
-    disabled: locked,
+    disabled: locked || composerControlsLocked,
   });
   useComposerShortcuts({
     onSelectMode: selectMode,
@@ -476,9 +480,11 @@ export function PlayInputControls({
           handleRetry={onRetry}
           loading={loading}
           saving={saving}
-          disabled={locked}
+          disabled={locked || composerControlsLocked}
           showLabel={!isMobilePlatform}
           className={buttonClass}
+          steerOpen={steerRetryOpen}
+          onSteerOpenChange={setSteerRetryOpen}
         />
         <RedoControl
           handleRedo={onRedo}

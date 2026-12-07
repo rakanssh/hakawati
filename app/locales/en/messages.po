@@ -4843,3 +4843,48 @@ msgstr "Your system asks for reduced motion, so scenery starts still."
 #: app/data/quickstart-presets.ts:20
 msgid "Zombies"
 msgstr "Zombies"
+
+#: app/components/play/log/steer-retry-popover.tsx:53
+msgid "Don't act for me"
+msgstr "Don't act for me"
+
+#: app/components/play/log/steer-retry-popover.tsx:41
+msgid "More vivid"
+msgstr "More vivid"
+
+#: app/components/play/log/log-block-bubble.tsx:198
+msgid "Next take"
+msgstr "Next take"
+
+#: app/components/play/log/log-block-bubble.tsx:180
+msgid "Previous take"
+msgstr "Previous take"
+
+#: app/components/play/log/steer-retry-popover.tsx:49
+msgid "Raise the stakes"
+msgstr "Raise the stakes"
+
+#: app/components/play/log/steer-retry-popover.tsx:126
+msgid "Retry with guidance"
+msgstr "Retry with guidance"
+
+#: app/components/play/log/steer-retry-popover.tsx:37
+msgid "Shorter"
+msgstr "Shorter"
+
+#: app/components/play/log/steer-retry-popover.tsx:45
+msgid "Slower pace"
+msgstr "Slower pace"
+
+#: app/components/play/log/log-block-bubble.tsx:225
+msgid "Steer"
+msgstr "Steer"
+
+#: app/components/play/log/log-control.tsx:280
+msgid "Steer retry"
+msgstr "Steer retry"
+
+#: app/components/play/log/steer-retry-popover.tsx:118
+#: app/components/play/log/steer-retry-popover.tsx:119
+msgid "What should change?"
+msgstr "What should change?"

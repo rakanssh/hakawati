@@ -463,4 +463,86 @@ describe("PlayInputControls keyboard shortcuts", () => {
     expect(act?.title).toMatch(/^Act \((Alt\+1|⌥1)\)$/);
     expect(direct?.title).toMatch(/^Direct \((Alt\+4|⌥4)\)$/);
   });
+
+  it("keeps plain Retry 1-click and steers Retry via the split trigger or Ctrl+Shift+R", () => {
+    const onRetry = vi.fn();
+    function Harness() {
+      const [action, setAction] = useState<Action>({
+        type: LogEntryMode.DO,
+        isRolling: false,
+      });
+      const [input, setInput] = useState("");
+      return (
+        <PlayInputControls
+          action={action}
+          setAction={setAction}
+          input={input}
+          setInput={setInput}
+          onSubmit={vi.fn()}
+          loading={false}
+          saving={false}
+          onContinue={vi.fn()}
+          onRetry={onRetry}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+        />
+      );
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    const retryButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Retry"]',
+    )!;
+    act(() => retryButton.click());
+    expect(onRetry).toHaveBeenLastCalledWith();
+
+    // Open steer popover via split chevron trigger and click a quick chip.
+    const steerTrigger = container.querySelector<HTMLButtonElement>(
+      'button[data-steer-retry-trigger=""]',
+    )!;
+    act(() => steerTrigger.click());
+
+    const chips = Array.from(
+      document.body.querySelectorAll<HTMLButtonElement>(
+        'button[data-steer-chip=""]',
+      ),
+    );
+    expect(chips.length).toBeGreaterThanOrEqual(5);
+    act(() => chips[0].click());
+    expect(onRetry).toHaveBeenLastCalledWith(
+      "Keep this passage shorter and tighter.",
+    );
+
+    // Open via Ctrl+Shift+R and submit custom one-shot guidance.
+    const steerShortcut = pressShortcut(globalThis, {
+      code: "KeyR",
+      key: "R",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(steerShortcut.defaultPrevented).toBe(true);
+
+    const steerInput = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="What should change?"]',
+    )!;
+    expect(steerInput).not.toBeNull();
+    const form = steerInput.closest("form")!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      setter.call(steerInput, "Focus on the guard's reaction");
+      steerInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(onRetry).toHaveBeenLastCalledWith("Focus on the guard's reaction");
+  });
 });

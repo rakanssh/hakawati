@@ -9,6 +9,7 @@ import {
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 import { useTaleStore } from "@/store/useTaleStore";
+import { usePassageTakesStore } from "@/store/usePassageTakesStore";
 import {
   claimPlayActivity,
   tryBeginPlayActivity,
@@ -52,7 +53,8 @@ interface UsePlaySessionReturn {
   saving: boolean;
   handleSubmit: () => Promise<void>;
   handleContinue: () => void;
-  handleRetry: () => void;
+  handleRetry: (steerNote?: string) => void;
+  handleSelectTake: (index: number) => Promise<void>;
   handleUndo: () => void;
   handleRedo: () => void;
   handleStop: () => void;
@@ -63,11 +65,23 @@ interface UsePlaySessionReturn {
   ) => Promise<LogEntry | null>;
 }
 
+type RetryTakeSeed = {
+  kind: "turn" | "entry";
+  playerEntry?: LogEntry;
+  priorTakes: LogEntry[];
+};
+
 type ExecuteLlmSendOptions = {
   continueChain?: boolean;
   persistence?: GenerationPersistence;
   sessionRevision?: number;
+  steerNote?: string;
+  retryTakes?: RetryTakeSeed;
 };
+
+function cloneLogEntry(entry: LogEntry): LogEntry {
+  return structuredClone(entry);
+}
 
 function rollD100(): number {
   return Math.floor(Math.random() * 100) + 1;
@@ -397,11 +411,13 @@ export function usePlaySession(
 
   const taleId = useTaleStore((state) => state.id);
   const sessionRevisionRef = useRef(0);
+  const swappingTakeRef = useRef(false);
   useEffect(
     () => () => {
       sessionRevisionRef.current += 1;
       cancel();
       cancelStoryMemory();
+      usePassageTakesStore.getState().clearTakes();
     },
     [taleId, cancel],
   );
@@ -547,51 +563,52 @@ export function usePlaySession(
         };
 
         try {
-          const sendResult = await send(
-            { text: payloadText, mode },
-            {
-              onStoryStream: (storyChunk) => {
-                if (!isCurrentSession()) return;
-                storyContent += storyChunk;
-                scheduleFlush();
-              },
-              onThinkingStream: (thinkingChunk) => {
-                if (!isCurrentSession()) return;
-                thinkingContent += thinkingChunk;
-                scheduleFlush();
-              },
-              onActionsReady: (actions) => {
-                if (!isCurrentSession()) return;
-                console.debug(
-                  `Processing received actions: ${JSON.stringify(actions)}`,
-                );
-                if (Array.isArray(actions) && actions.length > 0) {
-                  const previous = useTaleStore
-                    .getState()
-                    .log.find((entry) => entry.id === gmResponseId);
-                  const before =
-                    previous?.actionState?.before ?? snapshotActionState();
-                  processActions(actions);
-                  updateLogEntry(gmResponseId, {
-                    actions: [...(previous?.actions ?? []), ...actions],
-                    actionState: { before, after: snapshotActionState() },
-                  });
-                }
-              },
-              onActionParseError: () => {
-                if (!isCurrentSession()) return;
-                console.warn("Failed to parse actions from LLM response");
-                updateLogEntry(gmResponseId, {
-                  isActionError: true,
-                });
-              },
-              onError: (error) => {
-                if (!isCurrentSession()) return;
-                if (isAbortError(error)) return;
-                recordError(error);
-              },
+          const trimmedSteer = options.steerNote?.trim();
+          const payload = trimmedSteer
+            ? { text: payloadText, mode, steerNote: trimmedSteer }
+            : { text: payloadText, mode };
+          const sendResult = await send(payload, {
+            onStoryStream: (storyChunk) => {
+              if (!isCurrentSession()) return;
+              storyContent += storyChunk;
+              scheduleFlush();
             },
-          );
+            onThinkingStream: (thinkingChunk) => {
+              if (!isCurrentSession()) return;
+              thinkingContent += thinkingChunk;
+              scheduleFlush();
+            },
+            onActionsReady: (actions) => {
+              if (!isCurrentSession()) return;
+              console.debug(
+                `Processing received actions: ${JSON.stringify(actions)}`,
+              );
+              if (Array.isArray(actions) && actions.length > 0) {
+                const previous = useTaleStore
+                  .getState()
+                  .log.find((entry) => entry.id === gmResponseId);
+                const before =
+                  previous?.actionState?.before ?? snapshotActionState();
+                processActions(actions);
+                updateLogEntry(gmResponseId, {
+                  actions: [...(previous?.actions ?? []), ...actions],
+                  actionState: { before, after: snapshotActionState() },
+                });
+              }
+            },
+            onActionParseError: () => {
+              if (!isCurrentSession()) return;
+              console.warn("Failed to parse actions from LLM response");
+              updateLogEntry(gmResponseId, {
+                isActionError: true,
+              });
+            },
+            onError: (error) => {
+              if (!isCurrentSession()) return;
+              if (isAbortError(error)) return;
+              recordError(error);
+            },
+          });
           if (sendResult.status === "aborted") {
             sendAborted = true;
             sendError = sendResult.error;
@@ -649,6 +666,23 @@ export function usePlaySession(
           });
           if (result === "cancelled") return null;
           if (result === "missing") return null;
+          if (options.retryTakes && isCurrentSession()) {
+            if (hasVisibleGeneratedText(finalGmEntry)) {
+              const nextTakes = [
+                ...options.retryTakes.priorTakes,
+                cloneLogEntry(finalGmEntry!),
+              ];
+              usePassageTakesStore.getState().setTakes({
+                taleId,
+                kind: options.retryTakes.kind,
+                playerEntry: options.retryTakes.playerEntry,
+                takes: nextTakes,
+                activeIndex: nextTakes.length - 1,
+              });
+            } else {
+              usePassageTakesStore.getState().clearTakes();
+            }
+          }
           replySaved =
             !sendAborted &&
             !sendError &&
@@ -656,6 +690,9 @@ export function usePlaySession(
             finalGmEntry.error === undefined;
           onSaveComplete?.();
         } catch (error) {
+          if (options.retryTakes && isCurrentSession()) {
+            usePassageTakesStore.getState().clearTakes();
+          }
           console.error(
             isEmptyAbort
               ? "Failed to cancel aborted tale generation:"
@@ -718,6 +755,7 @@ export function usePlaySession(
       const { log: stateLog, oldestLoadedIndex } = useTaleStore.getState();
       if (stateLog.length === 0 && oldestLoadedIndex > 0) return;
 
+      usePassageTakesStore.getState().clearTakes();
       const lastEntry = stateLog.at(-1);
       if (!lastEntry) {
         void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
@@ -783,6 +821,7 @@ export function usePlaySession(
       return;
     }
 
+    usePassageTakesStore.getState().clearTakes();
     const logMode: LogEntryMode = action.type;
     const wasRolling = action.isRolling && logMode !== LogEntryMode.STORY;
     const roll = wasRolling ? rollD100() : undefined;
@@ -879,132 +918,267 @@ export function usePlaySession(
     taleId,
   ]);
 
-  const handleRetry = useCallback(() => {
-    if (
-      loading ||
-      saving ||
-      isStoryMemoryBackfilling(taleId) ||
-      useTaleStore.getState().isLoadingOlderEntries
-    ) {
-      return;
-    }
-    if (!isModelRoleConfigured(narratorConfig)) {
-      toast.error("No narrator model selected. Choose one in Settings.");
-      return;
-    }
-
-    const sessionRevision = sessionRevisionRef.current;
-    const runRetry = () => {
+  const handleRetry = useCallback(
+    (steerNote?: string) => {
       if (
-        sessionRevisionRef.current !== sessionRevision ||
-        useTaleStore.getState().id !== taleId
+        loading ||
+        saving ||
+        isStoryMemoryBackfilling(taleId) ||
+        useTaleStore.getState().isLoadingOlderEntries
       ) {
         return;
       }
-      const { log: stateLog, oldestLoadedIndex } = useTaleStore.getState();
-      if (stateLog.length < 2 && oldestLoadedIndex > 0) return;
-
-      randomSeed();
-
-      const lastEntry = stateLog.at(-1);
-      if (!lastEntry) {
-        void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
-          continueChain: false,
-          persistence: { type: "continuation" },
-          sessionRevision,
-        });
+      if (!isModelRoleConfigured(narratorConfig)) {
+        toast.error("No narrator model selected. Choose one in Settings.");
         return;
       }
-      if (lastEntry.role === LogEntryRole.PLAYER) {
-        void executeLlmSend(
-          lastEntry.text,
-          resolvePlayerEntryMode(
-            lastEntry,
-            stateLog.length === 1 && oldestLoadedIndex === 0,
-          ),
-          {
+
+      const normalizedSteer =
+        typeof steerNote === "string"
+          ? steerNote.trim() || undefined
+          : undefined;
+      const sessionRevision = sessionRevisionRef.current;
+      const runRetry = () => {
+        if (
+          sessionRevisionRef.current !== sessionRevision ||
+          useTaleStore.getState().id !== taleId
+        ) {
+          return;
+        }
+        const { log: stateLog, oldestLoadedIndex } = useTaleStore.getState();
+        if (stateLog.length < 2 && oldestLoadedIndex > 0) return;
+
+        randomSeed();
+
+        const lastEntry = stateLog.at(-1);
+        if (!lastEntry) {
+          usePassageTakesStore.getState().clearTakes();
+          void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
+            continueChain: false,
             persistence: { type: "continuation" },
             sessionRevision,
-          },
-        );
-        return;
-      }
-      if (isStoryInput(lastEntry)) {
-        void executeLlmSend("", LogEntryMode.CONTINUE, {
-          continueChain: true,
-          persistence: { type: "continuation" },
-          sessionRevision,
-        });
-        return;
-      }
-      const prevEntry = stateLog.at(-2);
-      if (
-        prevEntry?.role === LogEntryRole.GM &&
-        (prevEntry.chainId ?? prevEntry.id) ===
-          (lastEntry.chainId ?? lastEntry.id)
-      ) {
+            steerNote: normalizedSteer,
+          });
+          return;
+        }
+        if (lastEntry.role === LogEntryRole.PLAYER) {
+          usePassageTakesStore.getState().clearTakes();
+          void executeLlmSend(
+            lastEntry.text,
+            resolvePlayerEntryMode(
+              lastEntry,
+              stateLog.length === 1 && oldestLoadedIndex === 0,
+            ),
+            {
+              persistence: { type: "continuation" },
+              sessionRevision,
+              steerNote: normalizedSteer,
+            },
+          );
+          return;
+        }
+        if (isStoryInput(lastEntry)) {
+          usePassageTakesStore.getState().clearTakes();
+          void executeLlmSend("", LogEntryMode.CONTINUE, {
+            continueChain: true,
+            persistence: { type: "continuation" },
+            sessionRevision,
+            steerNote: normalizedSteer,
+          });
+          return;
+        }
+        const prevEntry = stateLog.at(-2);
+        const buildRetryTakes = (
+          kind: "turn" | "entry",
+          playerEntry?: LogEntry,
+        ): RetryTakeSeed | undefined => {
+          const existing = usePassageTakesStore.getState().active;
+          if (
+            existing &&
+            existing.taleId === taleId &&
+            existing.takes[existing.activeIndex]?.id === lastEntry.id
+          ) {
+            return {
+              kind: existing.kind,
+              playerEntry: existing.playerEntry,
+              priorTakes: existing.takes.map((take, idx) =>
+                idx === existing.activeIndex ? cloneLogEntry(lastEntry) : take,
+              ),
+            };
+          }
+          if (!hasVisibleGeneratedText(lastEntry)) return undefined;
+          return {
+            kind,
+            playerEntry: playerEntry ? cloneLogEntry(playerEntry) : undefined,
+            priorTakes: [cloneLogEntry(lastEntry)],
+          };
+        };
+
+        if (
+          prevEntry?.role === LogEntryRole.GM &&
+          (prevEntry.chainId ?? prevEntry.id) ===
+            (lastEntry.chainId ?? lastEntry.id)
+        ) {
+          const retryTakes = buildRetryTakes("entry");
+          removeLastLogEntry();
+          void executeLlmSend("", LogEntryMode.CONTINUE, {
+            continueChain: true,
+            persistence: { type: "retry-entry", previousEntry: lastEntry },
+            sessionRevision,
+            steerNote: normalizedSteer,
+            retryTakes,
+          });
+          return;
+        }
+        if (prevEntry?.role === LogEntryRole.PLAYER) {
+          const retryTakes = buildRetryTakes("turn", prevEntry);
+          removeLastLogEntry();
+          void executeLlmSend(
+            prevEntry.text,
+            resolvePlayerEntryMode(
+              prevEntry,
+              stateLog.length === 2 && oldestLoadedIndex === 0,
+            ),
+            {
+              persistence: {
+                type: "retry-turn",
+                previousEntries: [prevEntry, lastEntry],
+                leadingEntries: [prevEntry],
+              },
+              sessionRevision,
+              steerNote: normalizedSteer,
+              retryTakes,
+            },
+          );
+          return;
+        }
+        const retryTakes = buildRetryTakes("entry");
         removeLastLogEntry();
-        void executeLlmSend("", LogEntryMode.CONTINUE, {
-          continueChain: true,
-          persistence: { type: "retry-entry", previousEntry: lastEntry },
-          sessionRevision,
-        });
-        return;
-      }
-      if (prevEntry?.role === LogEntryRole.PLAYER) {
-        removeLastLogEntry();
-        void executeLlmSend(
-          prevEntry.text,
-          resolvePlayerEntryMode(
-            prevEntry,
-            stateLog.length === 2 && oldestLoadedIndex === 0,
-          ),
-          {
+        if (!prevEntry) {
+          void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
+            continueChain: false,
             persistence: {
-              type: "retry-turn",
-              previousEntries: [prevEntry, lastEntry],
-              leadingEntries: [prevEntry],
+              type: "retry-entry",
+              previousEntry: lastEntry,
+              preserveOnEmptyError: true,
             },
             sessionRevision,
-          },
-        );
-        return;
-      }
-      removeLastLogEntry();
-      if (!prevEntry) {
-        void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
+            steerNote: normalizedSteer,
+            retryTakes,
+          });
+          return;
+        }
+        void executeLlmSend("", LogEntryMode.CONTINUE, {
           continueChain: false,
-          persistence: {
-            type: "retry-entry",
-            previousEntry: lastEntry,
-            preserveOnEmptyError: true,
-          },
+          persistence: { type: "retry-entry", previousEntry: lastEntry },
           sessionRevision,
+          steerNote: normalizedSteer,
+          retryTakes,
         });
+      };
+
+      const { log: initialLog, oldestLoadedIndex } = useTaleStore.getState();
+      if (initialLog.length < 2 && oldestLoadedIndex > 0) {
+        void ensureLogEntriesLoaded(2).then(runRetry);
         return;
       }
-      void executeLlmSend("", LogEntryMode.CONTINUE, {
-        continueChain: false,
-        persistence: { type: "retry-entry", previousEntry: lastEntry },
-        sessionRevision,
-      });
-    };
+      runRetry();
+    },
+    [
+      loading,
+      saving,
+      taleId,
+      narratorConfig,
+      executeLlmSend,
+      removeLastLogEntry,
+      randomSeed,
+    ],
+  );
 
-    const { log: initialLog, oldestLoadedIndex } = useTaleStore.getState();
-    if (initialLog.length < 2 && oldestLoadedIndex > 0) {
-      void ensureLogEntriesLoaded(2).then(runRetry);
-      return;
-    }
-    runRetry();
-  }, [
-    loading,
-    saving,
-    taleId,
-    narratorConfig,
-    executeLlmSend,
-    removeLastLogEntry,
-    randomSeed,
-  ]);
+  const handleSelectTake = useCallback(
+    async (targetIndex: number) => {
+      if (
+        loading ||
+        saving ||
+        isStoryMemoryBackfilling(taleId) ||
+        swappingTakeRef.current
+      ) {
+        return;
+      }
+      const active = usePassageTakesStore.getState().active;
+      if (
+        !active ||
+        active.taleId !== taleId ||
+        targetIndex < 0 ||
+        targetIndex >= active.takes.length ||
+        targetIndex === active.activeIndex
+      ) {
+        return;
+      }
+
+      const previousIndex = active.activeIndex;
+      const currentTake = active.takes[previousIndex];
+      const nextTake = active.takes[targetIndex];
+      const currentLog = useTaleStore.getState().log;
+      const tailEntry = currentLog.at(-1);
+      if (!tailEntry || tailEntry.id !== currentTake.id) {
+        usePassageTakesStore.getState().clearTakes();
+        return;
+      }
+
+      const prevEntry = currentLog.at(-2);
+      if (
+        active.kind === "turn" &&
+        (!prevEntry || prevEntry.id !== active.playerEntry?.id)
+      ) {
+        usePassageTakesStore.getState().clearTakes();
+        return;
+      }
+
+      const sessionRevision = sessionRevisionRef.current;
+      swappingTakeRef.current = true;
+      removeLastLogEntry();
+      restoreLogEntry(cloneLogEntry(nextTake));
+      usePassageTakesStore.getState().setActiveIndex(targetIndex);
+
+      try {
+        if (active.kind === "turn" && prevEntry) {
+          await retryTurn(
+            taleId,
+            [prevEntry, currentTake],
+            [prevEntry, nextTake],
+          );
+        } else {
+          await retryEntry(taleId, currentTake, nextTake);
+        }
+        onSaveComplete?.();
+      } catch (error) {
+        console.error("Failed to switch passage take:", error);
+        if (
+          sessionRevisionRef.current === sessionRevision &&
+          useTaleStore.getState().id === taleId &&
+          useTaleStore.getState().log.at(-1)?.id === nextTake.id
+        ) {
+          removeLastLogEntry();
+          restoreLogEntry(cloneLogEntry(currentTake));
+          usePassageTakesStore.getState().setActiveIndex(previousIndex);
+        }
+        showSaveError();
+      } finally {
+        swappingTakeRef.current = false;
+      }
+    },
+    [
+      loading,
+      saving,
+      taleId,
+      removeLastLogEntry,
+      restoreLogEntry,
+      retryTurn,
+      retryEntry,
+      onSaveComplete,
+    ],
+  );
 
   const handleUndo = useCallback(() => {
     if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
@@ -1012,6 +1186,7 @@ export function usePlaySession(
     const lastEntry = useTaleStore.getState().log.at(-1);
     if (!lastEntry) return;
 
+    usePassageTakesStore.getState().clearTakes();
     useTaleStore.getState().undo();
     void undoToEntryCount(taleId).catch((error) => {
       console.error("Failed to save undo:", error);
@@ -1040,6 +1215,7 @@ export function usePlaySession(
     const lastUndone = useTaleStore.getState().undoStack.at(-1);
     if (!lastUndone) return;
 
+    usePassageTakesStore.getState().clearTakes();
     useTaleStore.getState().redo();
     void redoEntry(taleId, lastUndone).catch((error) => {
       console.error("Failed to save redo:", error);
@@ -1057,6 +1233,7 @@ export function usePlaySession(
     handleSubmit,
     handleContinue,
     handleRetry,
+    handleSelectTake,
     handleUndo,
     handleRedo,
     handleStop,

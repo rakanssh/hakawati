@@ -1,4 +1,5 @@
 import { useTaleStore } from "@/store/useTaleStore";
+import { usePassageTakesStore } from "@/store/usePassageTakesStore";
 import { waitForPlayActivity } from "@/store/usePlayActivityStore";
 import { cn } from "@/lib/utils";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
@@ -112,6 +113,7 @@ export default function Play() {
     handleSubmit,
     handleContinue,
     handleRetry,
+    handleSelectTake,
     handleUndo,
     handleRedo,
     handleStop,
@@ -324,6 +326,7 @@ export default function Play() {
             )
           : undefined;
       updateLogEntry(entryId, updates);
+      usePassageTakesStore.getState().updateActiveTake(entryId, updates);
       void editEntry(taleId, entryId, updates)
         .then(() => {
           if (markedChapter && !markedChapter.folded) {
@@ -391,6 +394,9 @@ export default function Play() {
             viewportRef={viewportRef}
             onViewportScroll={handleViewportScroll}
             narration={narration}
+            onSelectTake={handleSelectTake}
+            onSteerRetry={handleRetry}
+            actionsDisabled={loading || saving || isBackfillingMemory}
           />
           <div className="flex flex-col">
             <StoryMemoryBanner isStreaming={loading} />
