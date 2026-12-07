@@ -14,6 +14,7 @@ import {
 } from "@/repositories/tale.repository";
 import { saveScenario } from "@/services/scenario.service";
 import { keepOpenChat } from "@/services/assistant/threads";
+import { useComposerDraftStore } from "@/store/useComposerDraftStore";
 import { PaginatedResponse } from "@/types/db.type";
 import { createTaleDTO, Tale, TaleHead } from "@/types/tale.type";
 import { PromptComponentType, Scenario } from "@/types/context.type";
@@ -263,7 +264,8 @@ export async function getAllTales(
 
 export async function deleteTaleById(id: string): Promise<void> {
   await keepOpenChat(id);
-  return deleteTale(id);
+  await deleteTale(id);
+  useComposerDraftStore.getState().clearDraft(id);
 }
 
 export async function saveAsScenario(taleId: string): Promise<string> {

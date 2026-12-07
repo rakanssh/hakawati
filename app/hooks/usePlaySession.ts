@@ -1,5 +1,4 @@
 import {
-  useState,
   useCallback,
   useEffect,
   useRef,
@@ -8,6 +7,10 @@ import {
 } from "react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
+import {
+  DEFAULT_COMPOSER_DRAFT,
+  useComposerDraftStore,
+} from "@/store/useComposerDraftStore";
 import { useTaleStore } from "@/store/useTaleStore";
 import {
   claimPlayActivity,
@@ -44,7 +47,7 @@ interface UsePlaySessionReturn {
   input: string;
   setInput: Dispatch<SetStateAction<string>>;
   action: Action;
-  setAction: (action: Action) => void;
+  setAction: Dispatch<SetStateAction<Action>>;
   loading: boolean;
   saving: boolean;
   handleSubmit: () => Promise<void>;
@@ -337,12 +340,6 @@ export function usePlaySession(
 ): UsePlaySessionReturn {
   const { onSaveComplete } = options;
 
-  const [input, setInput] = useState("");
-  const [action, setAction] = useState<Action>({
-    type: LogEntryMode.DO,
-    isRolling: false,
-  });
-
   const { send, loading, cancel } = useLLM();
   const {
     saveTurn,
@@ -365,6 +362,29 @@ export function usePlaySession(
     useTaleStore();
 
   const taleId = useTaleStore((state) => state.id);
+  const draft = useComposerDraftStore((state) =>
+    taleId
+      ? (state.drafts[taleId] ?? DEFAULT_COMPOSER_DRAFT)
+      : DEFAULT_COMPOSER_DRAFT,
+  );
+  const input = draft.text;
+  const action = draft.action;
+
+  const setInput: Dispatch<SetStateAction<string>> = useCallback(
+    (next) => {
+      if (!taleId) return;
+      useComposerDraftStore.getState().setDraftText(taleId, next);
+    },
+    [taleId],
+  );
+
+  const setAction: Dispatch<SetStateAction<Action>> = useCallback(
+    (next) => {
+      if (!taleId) return;
+      useComposerDraftStore.getState().setDraftAction(taleId, next);
+    },
+    [taleId],
+  );
   const sessionRevisionRef = useRef(0);
   useEffect(
     () => () => {
@@ -704,19 +724,35 @@ export function usePlaySession(
       return;
     }
 
+    const submittedTaleId = taleId;
+    const submittedInput = input;
     const logMode: LogEntryMode = action.type;
     const wasRolling = action.isRolling && logMode !== LogEntryMode.STORY;
     const roll = wasRolling ? rollD100() : undefined;
     const sessionRevision = sessionRevisionRef.current;
+    const clearSubmittedInput = () => {
+      useComposerDraftStore.getState().setDraftText(submittedTaleId, "");
+    };
     const clearRoll = () => {
       if (!wasRolling) return;
-      setAction((current) =>
-        current.isRolling ? { ...current, isRolling: false } : current,
-      );
+      useComposerDraftStore
+        .getState()
+        .setDraftAction(submittedTaleId, (current) =>
+          current.isRolling ? { ...current, isRolling: false } : current,
+        );
     };
-    const restoreRoll = () => {
-      if (!wasRolling) return;
-      setAction((current) => ({ ...current, isRolling: true }));
+    const restoreSubmittedDraft = () => {
+      const drafts = useComposerDraftStore.getState();
+      drafts.setDraftText(submittedTaleId, (current) =>
+        current ? current : submittedInput,
+      );
+      if (wasRolling) {
+        drafts.setDraftAction(submittedTaleId, (current) =>
+          current.type === LogEntryMode.STORY
+            ? current
+            : { ...current, isRolling: true },
+        );
+      }
     };
 
     if (logMode === LogEntryMode.STORY) {
@@ -726,19 +762,19 @@ export function usePlaySession(
       const storyEntry: LogEntry = {
         id: nanoid(),
         role: LogEntryRole.GM,
-        text: "\n\n" + input + " ",
+        text: "\n\n" + submittedInput + " ",
         mode: LogEntryMode.STORY,
         chainId: lastChainId,
         isStoryInput: true,
       };
       addLog(storyEntry);
-      setInput("");
+      clearSubmittedInput();
       try {
-        await saveTurn(taleId, [storyEntry]);
+        await saveTurn(submittedTaleId, [storyEntry]);
       } catch (error) {
         console.error("Failed to save pending story entry:", error);
         removeTrailingEntries([storyEntry]);
-        setInput(input);
+        restoreSubmittedDraft();
         showSaveError();
         return;
       }
@@ -754,9 +790,13 @@ export function usePlaySession(
       });
     } else {
       const baseInput =
-        roll !== undefined ? stripTrailingRoll(input) || input : input;
+        roll !== undefined
+          ? stripTrailingRoll(submittedInput) || submittedInput
+          : submittedInput;
       const finalMessage =
-        roll !== undefined ? `${baseInput} [Roll: ${roll}/100]` : input;
+        roll !== undefined
+          ? `${baseInput} [Roll: ${roll}/100]`
+          : submittedInput;
       const previousLogCount = useTaleStore.getState().totalLogCount;
       const playerEntry: LogEntry = {
         id: nanoid(),
@@ -765,15 +805,14 @@ export function usePlaySession(
         mode: logMode,
       };
       addLog(playerEntry);
-      setInput("");
+      clearSubmittedInput();
       clearRoll();
       try {
-        await saveTurn(taleId, [playerEntry]);
+        await saveTurn(submittedTaleId, [playerEntry]);
       } catch (error) {
         console.error("Failed to save pending player entry:", error);
         removeTrailingEntries([playerEntry]);
-        setInput(input);
-        restoreRoll();
+        restoreSubmittedDraft();
         showSaveError();
         return;
       }
@@ -874,7 +913,7 @@ export function usePlaySession(
         type: restoredMode,
       }));
     }
-  }, [loading, saving, taleId, undoToEntryCount]);
+  }, [loading, saving, taleId, undoToEntryCount, setInput, setAction]);
 
   const handleRedo = useCallback(() => {
     if (loading || saving || isStoryMemoryBackfilling(taleId)) return;

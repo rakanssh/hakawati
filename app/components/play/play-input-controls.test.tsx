@@ -1,6 +1,7 @@
-import { act, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Action } from "@/lib/play-utils";
 import { LogEntryMode } from "@/types/log.type";
 import type { useSpeechRecorder } from "@/hooks/useSpeechRecorder";
 import { PlayInputControls } from "./play-input-controls";
@@ -188,5 +189,277 @@ describe("PlayInputControls when locked", () => {
     expect(onUndo).not.toHaveBeenCalled();
     expect(onRedo).not.toHaveBeenCalled();
     expect(onRetry).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlayInputControls keyboard shortcuts", () => {
+  let root: Root;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    speech.status = "idle";
+    (
+      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  function renderInteractive({
+    initialAction = { type: LogEntryMode.DO, isRolling: false },
+    loading = false,
+    locked = false,
+  }: {
+    initialAction?: Action;
+    loading?: boolean;
+    locked?: boolean;
+  } = {}) {
+    let latestAction = initialAction;
+    const onActionChange = vi.fn();
+
+    function Harness() {
+      const [action, setActionState] = useState<Action>(initialAction);
+      const [input, setInput] = useState("");
+      latestAction = action;
+      return (
+        <PlayInputControls
+          action={action}
+          setAction={(next) => {
+            onActionChange(next);
+            setActionState(next);
+          }}
+          input={input}
+          setInput={setInput}
+          onSubmit={vi.fn()}
+          loading={loading}
+          saving={false}
+          locked={locked}
+          onContinue={vi.fn()}
+          onRetry={vi.fn()}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+        />
+      );
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    return {
+      get action() {
+        return latestAction;
+      },
+      onActionChange,
+      textarea: () =>
+        container.querySelector<HTMLTextAreaElement>(
+          'textarea[data-composer-input=""]',
+        )!,
+    };
+  }
+
+  function pressShortcut(
+    target: EventTarget,
+    init: KeyboardEventInit,
+  ): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  it("switches modes with Alt+1..4 and toggles Roll with Alt+D while focused in the composer", () => {
+    const harness = renderInteractive();
+    const textarea = harness.textarea();
+    textarea.focus();
+
+    const speakEvent = pressShortcut(textarea, {
+      code: "Digit2",
+      key: "2",
+      altKey: true,
+    });
+    expect(speakEvent.defaultPrevented).toBe(true);
+    expect(harness.action).toEqual({
+      type: LogEntryMode.SAY,
+      isRolling: false,
+    });
+
+    // Uses physical KeyD even if key is non-Latin (Arabic) or macOS Option output.
+    const rollOn = pressShortcut(textarea, {
+      code: "KeyD",
+      key: "ي",
+      altKey: true,
+    });
+    expect(rollOn.defaultPrevented).toBe(true);
+    expect(harness.action).toEqual({
+      type: LogEntryMode.SAY,
+      isRolling: true,
+    });
+
+    // Alt+3 selects Story and clears Roll.
+    pressShortcut(textarea, { code: "Digit3", key: "3", altKey: true });
+    expect(harness.action).toEqual({
+      type: LogEntryMode.STORY,
+      isRolling: false,
+    });
+
+    // Alt+4 selects Direct and Alt+1 returns to Act.
+    pressShortcut(textarea, { code: "Digit4", key: "4", altKey: true });
+    expect(harness.action).toEqual({
+      type: LogEntryMode.DIRECT,
+      isRolling: false,
+    });
+
+    pressShortcut(textarea, { code: "Digit1", key: "1", altKey: true });
+    expect(harness.action).toEqual({
+      type: LogEntryMode.DO,
+      isRolling: false,
+    });
+  });
+
+  it("works when unfocused and while locked for memory backfill", () => {
+    const harness = renderInteractive({ locked: true });
+
+    pressShortcut(globalThis, { code: "Digit4", key: "4", altKey: true });
+    pressShortcut(globalThis, { code: "KeyD", key: "d", altKey: true });
+
+    expect(harness.action).toEqual({
+      type: LogEntryMode.DIRECT,
+      isRolling: true,
+    });
+  });
+
+  it("does not toggle Roll in Story mode or while generating", () => {
+    const storyHarness = renderInteractive({
+      initialAction: { type: LogEntryMode.STORY, isRolling: false },
+    });
+    const storyRollEvent = pressShortcut(storyHarness.textarea(), {
+      code: "KeyD",
+      key: "∂",
+      altKey: true,
+    });
+    expect(storyRollEvent.defaultPrevented).toBe(true);
+    expect(storyHarness.onActionChange).not.toHaveBeenCalled();
+
+    const loadingHarness = renderInteractive({ loading: true });
+    const loadingRollEvent = pressShortcut(loadingHarness.textarea(), {
+      code: "KeyD",
+      key: "d",
+      altKey: true,
+    });
+    expect(loadingRollEvent.defaultPrevented).toBe(true);
+    expect(loadingHarness.onActionChange).not.toHaveBeenCalled();
+
+    // Mode switching still works while loading.
+    pressShortcut(loadingHarness.textarea(), {
+      code: "Digit2",
+      key: "2",
+      altKey: true,
+    });
+    expect(loadingHarness.action.type).toBe(LogEntryMode.SAY);
+  });
+
+  it("ignores AltGr, extra modifiers, repeats, dialogs, other editors, and transcription lock", () => {
+    const harness = renderInteractive();
+
+    // AltGr (ctrl+alt), meta+alt, shift+alt, repeat
+    pressShortcut(globalThis, {
+      code: "Digit2",
+      altKey: true,
+      ctrlKey: true,
+    });
+    pressShortcut(globalThis, {
+      code: "Digit2",
+      altKey: true,
+      metaKey: true,
+    });
+    pressShortcut(globalThis, {
+      code: "Digit2",
+      altKey: true,
+      shiftKey: true,
+    });
+    pressShortcut(globalThis, {
+      code: "Digit2",
+      altKey: true,
+      repeat: true,
+    });
+    expect(harness.onActionChange).not.toHaveBeenCalled();
+
+    // Open dialog blocks composer shortcuts
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    try {
+      pressShortcut(globalThis, { code: "Digit2", altKey: true });
+      pressShortcut(globalThis, { code: "KeyD", altKey: true });
+      expect(harness.onActionChange).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
+
+    // Other inputs, textareas, and contenteditable elements block composer shortcuts
+    const otherInput = document.createElement("input");
+    const otherTextarea = document.createElement("textarea");
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    document.body.append(otherInput, otherTextarea, editable);
+    try {
+      otherInput.focus();
+      pressShortcut(otherInput, { code: "Digit2", altKey: true });
+      otherTextarea.focus();
+      pressShortcut(otherTextarea, { code: "KeyD", altKey: true });
+      pressShortcut(editable, { code: "Digit3", altKey: true });
+      expect(harness.onActionChange).not.toHaveBeenCalled();
+    } finally {
+      otherInput.remove();
+      otherTextarea.remove();
+      editable.remove();
+    }
+
+    // Active speech transcription disables composer shortcuts
+    speech.status = "transcribing";
+    const lockedHarness = renderInteractive();
+    pressShortcut(globalThis, { code: "Digit2", altKey: true });
+    pressShortcut(globalThis, { code: "KeyD", altKey: true });
+    expect(lockedHarness.onActionChange).not.toHaveBeenCalled();
+  });
+
+  it("exposes shortcut hints and aria-keyshortcuts on desktop controls", () => {
+    renderInteractive();
+
+    const act = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Act"]',
+    );
+    const speak = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Speak"]',
+    );
+    const story = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Story"]',
+    );
+    const direct = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Direct"]',
+    );
+    const roll = container.querySelector<HTMLButtonElement>(
+      'button[data-composer-roll=""]',
+    );
+
+    expect(act?.getAttribute("aria-keyshortcuts")).toBe("Alt+1");
+    expect(speak?.getAttribute("aria-keyshortcuts")).toBe("Alt+2");
+    expect(story?.getAttribute("aria-keyshortcuts")).toBe("Alt+3");
+    expect(direct?.getAttribute("aria-keyshortcuts")).toBe("Alt+4");
+    expect(roll?.getAttribute("aria-keyshortcuts")).toBe("Alt+D");
+    expect(act?.title).toMatch(/^Act \((Alt\+1|⌥1)\)$/);
+    expect(direct?.title).toMatch(/^Direct \((Alt\+4|⌥4)\)$/);
   });
 });

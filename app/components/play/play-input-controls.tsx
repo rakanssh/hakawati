@@ -23,7 +23,13 @@ import {
   UndoControl,
   useLogControlShortcuts,
 } from "@/components/play/log";
-import { getPlaceholderMessage, Action } from "@/lib/play-utils";
+import { getPlaceholderMessage, type Action } from "@/lib/play-utils";
+import {
+  COMPOSER_ACTION_MODES,
+  isComposerActionMode,
+  type ComposerActionMode,
+} from "@/store/useComposerDraftStore";
+import { detectPlatform, Platform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { appendTranscriptToInput } from "@/lib/speech-recording";
@@ -34,7 +40,12 @@ import {
 } from "@/components/speech/speech-input";
 import { ContextUsageMeter } from "@/components/play/context-usage-meter";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 
 interface PlayInputControlsProps {
   action: Action;
@@ -52,15 +63,6 @@ interface PlayInputControlsProps {
   onRedo: () => void;
 }
 
-const ACTION_MODES = [
-  LogEntryMode.DO,
-  LogEntryMode.SAY,
-  LogEntryMode.STORY,
-  LogEntryMode.DIRECT,
-] as const;
-
-type InputActionMode = (typeof ACTION_MODES)[number];
-
 /** Switching mode or rolling leaves focus in the input, so a phone's keyboard stays open. */
 function keepTypingFocus(event: React.MouseEvent) {
   event.preventDefault();
@@ -71,7 +73,7 @@ const ACTION_MODE_ICONS = {
   [LogEntryMode.SAY]: SpeechIcon,
   [LogEntryMode.STORY]: BookIcon,
   [LogEntryMode.DIRECT]: MegaphoneIcon,
-} satisfies Record<InputActionMode, typeof HandIcon>;
+} satisfies Record<ComposerActionMode, typeof HandIcon>;
 
 // The open tab wears the colour the log gives that kind of turn.
 const ACTION_MODE_TAB_COLORS = {
@@ -79,10 +81,113 @@ const ACTION_MODE_TAB_COLORS = {
   [LogEntryMode.SAY]: "text-log-say",
   [LogEntryMode.STORY]: "text-primary",
   [LogEntryMode.DIRECT]: "text-log-direct",
-} satisfies Record<InputActionMode, string>;
+} satisfies Record<ComposerActionMode, string>;
 
-function isInputActionMode(mode: LogEntryMode): mode is InputActionMode {
-  return ACTION_MODES.includes(mode as InputActionMode);
+const ACTION_MODE_SHORTCUT_KEYS = {
+  [LogEntryMode.DO]: "1",
+  [LogEntryMode.SAY]: "2",
+  [LogEntryMode.STORY]: "3",
+  [LogEntryMode.DIRECT]: "4",
+} satisfies Record<ComposerActionMode, string>;
+
+function getModeForShortcutCode(code: string): ComposerActionMode | null {
+  switch (code) {
+    case "Digit1":
+      return LogEntryMode.DO;
+    case "Digit2":
+      return LogEntryMode.SAY;
+    case "Digit3":
+      return LogEntryMode.STORY;
+    case "Digit4":
+      return LogEntryMode.DIRECT;
+    default:
+      return null;
+  }
+}
+
+function isMacPlatform(): boolean {
+  return (
+    detectPlatform() === Platform.MACOS ||
+    (typeof navigator !== "undefined" && /mac/i.test(navigator.platform))
+  );
+}
+
+function formatAltShortcut(key: string, isMac: boolean): string {
+  return isMac ? `⌥${key}` : `Alt+${key}`;
+}
+
+function isEditableOutsideComposer(target: EventTarget | null): boolean {
+  const element =
+    target instanceof HTMLElement
+      ? target
+      : document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+  if (!element) return false;
+  if (element.hasAttribute("data-composer-input")) return false;
+  return (
+    element.tagName === "INPUT" ||
+    element.tagName === "TEXTAREA" ||
+    element.tagName === "SELECT" ||
+    element.isContentEditable ||
+    Boolean(
+      element.closest(
+        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
+      ),
+    )
+  );
+}
+
+interface ComposerShortcutProps {
+  onSelectMode: (mode: ComposerActionMode) => void;
+  onToggleRoll: () => void;
+  disabled?: boolean;
+}
+
+function useComposerShortcuts({
+  onSelectMode,
+  onToggleRoll,
+  disabled = false,
+}: ComposerShortcutProps) {
+  useEffect(() => {
+    if (disabled) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        !event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.repeat ||
+        event.isComposing
+      ) {
+        return;
+      }
+
+      const hasOpenDialog = document.querySelector(
+        '[role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+      );
+      if (hasOpenDialog) return;
+
+      if (isEditableOutsideComposer(event.target)) return;
+
+      const nextMode = getModeForShortcutCode(event.code);
+      if (nextMode) {
+        event.preventDefault();
+        onSelectMode(nextMode);
+        return;
+      }
+
+      if (event.code === "KeyD") {
+        event.preventDefault();
+        onToggleRoll();
+      }
+    };
+
+    globalThis.addEventListener("keydown", handleKeyDown);
+    return () => globalThis.removeEventListener("keydown", handleKeyDown);
+  }, [disabled, onSelectMode, onToggleRoll]);
 }
 
 export function PlayInputControls({
@@ -106,18 +211,35 @@ export function PlayInputControls({
     setInput((current) => appendTranscriptToInput(current, text));
   });
 
-  const currentActionMode = isInputActionMode(action.type)
+  const currentActionMode = isComposerActionMode(action.type)
     ? action.type
     : LogEntryMode.DO;
+  const isMac = isMacPlatform();
 
   const actionModeTabLabels = {
     [LogEntryMode.DO]: t`Act`,
     [LogEntryMode.SAY]: t`Speak`,
     [LogEntryMode.STORY]: t`Story`,
     [LogEntryMode.DIRECT]: t`Direct`,
-  } satisfies Record<InputActionMode, string>;
+  } satisfies Record<ComposerActionMode, string>;
 
   const composerControlsLocked = speechRecorder.status !== "idle";
+  const selectMode = useCallback(
+    (mode: ComposerActionMode) => {
+      setAction({
+        type: mode,
+        isRolling: mode !== LogEntryMode.STORY && action.isRolling,
+      });
+    },
+    [action.isRolling, setAction],
+  );
+  const toggleRoll = useCallback(() => {
+    if (loading || currentActionMode === LogEntryMode.STORY) return;
+    setAction({
+      type: currentActionMode,
+      isRolling: !action.isRolling,
+    });
+  }, [action.isRolling, currentActionMode, loading, setAction]);
   const canStopGeneration = loading && !!onStop;
   const composerSurfaceClass = cn(
     "flex min-w-0 overflow-hidden rounded-xs rounded-ss-none border border-border/75 bg-[var(--composer-background)] shadow-lg shadow-background/25 transition-[border-color,box-shadow] focus-within:border-ring/55 focus-within:ring-2 focus-within:ring-ring/18",
@@ -133,6 +255,11 @@ export function PlayInputControls({
     saving,
     disabled: locked,
   });
+  useComposerShortcuts({
+    onSelectMode: selectMode,
+    onToggleRoll: toggleRoll,
+    disabled: composerControlsLocked,
+  });
 
   // The open tab joins the input box; on phones the others shrink to icons.
   const renderModeTabs = () => (
@@ -146,10 +273,12 @@ export function PlayInputControls({
         composerControlsLocked && "pointer-events-none opacity-60",
       )}
     >
-      {ACTION_MODES.map((mode) => {
+      {COMPOSER_ACTION_MODES.map((mode) => {
         const active = currentActionMode === mode;
         const Icon = ACTION_MODE_ICONS[mode];
         const label = actionModeTabLabels[mode];
+        const shortcutKey = ACTION_MODE_SHORTCUT_KEYS[mode];
+        const shortcutHint = formatAltShortcut(shortcutKey, isMac);
         const iconOnly = isMobilePlatform && !active;
 
         return (
@@ -160,14 +289,10 @@ export function PlayInputControls({
             data-active={active ? "" : undefined}
             aria-pressed={active}
             aria-label={label}
-            title={label}
+            aria-keyshortcuts={`Alt+${shortcutKey}`}
+            title={isMobilePlatform ? label : `${label} (${shortcutHint})`}
             onMouseDown={keepTypingFocus}
-            onClick={() =>
-              setAction({
-                type: mode,
-                isRolling: mode !== LogEntryMode.STORY && action.isRolling,
-              })
-            }
+            onClick={() => selectMode(mode)}
             className={cn(
               "flex shrink-0 items-center justify-center gap-1.5 rounded-t-xs border border-b-0 font-medium transition-colors",
               active
@@ -205,45 +330,49 @@ export function PlayInputControls({
 
   // Rolling changes the kind of turn, like the mode, so it sits beside the tabs;
   // phones fit it into the input row instead.
-  const renderRollToggle = () => (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          data-composer-roll=""
-          aria-pressed={action.isRolling}
-          aria-label={t`Roll a dice`}
-          onMouseDown={keepTypingFocus}
-          onClick={() =>
-            setAction({
-              type: action.type,
-              isRolling: !action.isRolling,
-            })
-          }
-          disabled={loading || action.type === LogEntryMode.STORY}
-          className={cn(
-            "flex shrink-0 items-center justify-center gap-1.5 border text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
-            "rounded-xs",
-            isMobilePlatform ? "size-10 landscape:size-9" : "mb-1 h-9 px-3.5",
-            action.isRolling
-              ? "border-primary/55 bg-primary/15 text-primary"
-              : isMobilePlatform
-                ? "border-transparent text-muted-foreground hover:bg-muted/45 hover:text-foreground"
-                : "border-border/75 bg-[var(--composer-background)] text-muted-foreground hover:bg-muted hover:text-foreground",
-            composerControlsLocked && "pointer-events-none opacity-60",
-          )}
-        >
-          <DicesIcon className="size-[1.125rem]" strokeWidth={1.5} />
+  const renderRollToggle = () => {
+    const rollShortcutHint = formatAltShortcut("D", isMac);
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            data-composer-roll=""
+            aria-pressed={action.isRolling}
+            aria-label={t`Roll a dice`}
+            aria-keyshortcuts="Alt+D"
+            onMouseDown={keepTypingFocus}
+            onClick={toggleRoll}
+            disabled={loading || currentActionMode === LogEntryMode.STORY}
+            className={cn(
+              "flex shrink-0 items-center justify-center gap-1.5 border text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
+              "rounded-xs",
+              isMobilePlatform ? "size-10 landscape:size-9" : "mb-1 h-9 px-3.5",
+              action.isRolling
+                ? "border-primary/55 bg-primary/15 text-primary"
+                : isMobilePlatform
+                  ? "border-transparent text-muted-foreground hover:bg-muted/45 hover:text-foreground"
+                  : "border-border/75 bg-[var(--composer-background)] text-muted-foreground hover:bg-muted hover:text-foreground",
+              composerControlsLocked && "pointer-events-none opacity-60",
+            )}
+          >
+            <DicesIcon className="size-[1.125rem]" strokeWidth={1.5} />
+            {!isMobilePlatform && (
+              <span className="composer-command-label">{t`Roll`}</span>
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          <Trans>Roll a dice</Trans>
           {!isMobilePlatform && (
-            <span className="composer-command-label">{t`Roll`}</span>
+            <span dir="ltr" className="ms-2 opacity-70">
+              {rollShortcutHint}
+            </span>
           )}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top">
-        <Trans>Roll a dice</Trans>
-      </TooltipContent>
-    </Tooltip>
-  );
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
 
   const renderSpeechButton = () => (
     <SpeechButton

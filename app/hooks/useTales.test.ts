@@ -1,6 +1,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useComposerDraftStore } from "@/store/useComposerDraftStore";
 import { useTaleStore } from "@/store/useTaleStore";
 import { useLastPlayedStore } from "@/store/useLastPlayedStore";
 import { LogEntryRole } from "@/types/log.type";
@@ -71,10 +72,14 @@ describe("deleting a library tale", () => {
     mocks.refresh.mockResolvedValue(undefined);
     useTaleStore.setState(loadedTale("A"));
     useLastPlayedStore.getState().setLastPlayedTaleId("A");
+    localStorage.removeItem("composer-drafts");
+    useComposerDraftStore.getState().resetDrafts();
   });
   afterEach(() => cleanup());
 
   it("clears the deleted tale from Play and the persisted Continue shortcut", async () => {
+    useComposerDraftStore.getState().setDraftText("A", "Unsent draft A");
+    useComposerDraftStore.getState().setDraftText("B", "Unsent draft B");
     const library = renderLibrary();
     await act(async () => {
       await library.current.deleteTale("A");
@@ -87,9 +92,14 @@ describe("deleting a library tale", () => {
       totalLogCount: 0,
     });
     expect(useLastPlayedStore.getState().lastPlayedTaleId).toBeNull();
+    expect(useComposerDraftStore.getState().drafts["A"]).toBeUndefined();
+    expect(useComposerDraftStore.getState().drafts["B"]?.text).toBe(
+      "Unsent draft B",
+    );
   });
 
   it("keeps the active tale when deletion fails", async () => {
+    useComposerDraftStore.getState().setDraftText("A", "Unsent draft A");
     mocks.deleteTaleById.mockRejectedValueOnce(new Error("Delete failed"));
     const library = renderLibrary();
     await expect(library.current.deleteTale("A")).rejects.toThrow(
@@ -98,6 +108,9 @@ describe("deleting a library tale", () => {
     expect(useTaleStore.getState().id).toBe("A");
     expect(useTaleStore.getState().log).toHaveLength(1);
     expect(useLastPlayedStore.getState().lastPlayedTaleId).toBe("A");
+    expect(useComposerDraftStore.getState().drafts["A"]?.text).toBe(
+      "Unsent draft A",
+    );
   });
 
   it("preserves another tale loaded while deletion is pending", async () => {

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiPreset, ApiType } from "@/types/api.type";
 import { LogEntryMode, LogEntryRole, type LogEntry } from "@/types/log.type";
+import { useComposerDraftStore } from "@/store/useComposerDraftStore";
 import { useTaleStore } from "@/store/useTaleStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 
@@ -86,6 +87,8 @@ describe("usePlaySession", () => {
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     ).IS_REACT_ACT_ENVIRONMENT = true;
     vi.clearAllMocks();
+    localStorage.removeItem("composer-drafts");
+    useComposerDraftStore.getState().resetDrafts();
     useTaleStore.setState({
       ...useTaleStore.getInitialState(),
       id: "tale-1",
@@ -876,6 +879,241 @@ describe("usePlaySession", () => {
         );
       } finally {
         harness.cleanup();
+      }
+    });
+  });
+
+  describe("per-tale composer drafts", () => {
+    it("persists draft text, mode, and armed Roll across remounts", () => {
+      const firstMount = renderSessionHarness();
+      act(() => {
+        firstMount.controls.setInput("Listen at the door");
+        firstMount.controls.setAction({
+          type: LogEntryMode.SAY,
+          isRolling: true,
+        });
+      });
+      firstMount.cleanup();
+
+      const secondMount = renderSessionHarness();
+      try {
+        expect(secondMount.controls.input).toBe("Listen at the door");
+        expect(secondMount.controls.action).toEqual({
+          type: LogEntryMode.SAY,
+          isRolling: true,
+        });
+      } finally {
+        secondMount.cleanup();
+      }
+    });
+
+    it("isolates drafts per tale when switching tales", () => {
+      const harness = renderSessionHarness();
+      try {
+        act(() => {
+          harness.controls.setInput("Draft for tale 1");
+          harness.controls.setAction({
+            type: LogEntryMode.DIRECT,
+            isRolling: true,
+          });
+        });
+
+        act(() => {
+          useTaleStore.setState({
+            ...useTaleStore.getInitialState(),
+            id: "tale-2",
+            name: "Second Tale",
+          });
+        });
+
+        expect(harness.controls.input).toBe("");
+        expect(harness.controls.action).toEqual({
+          type: LogEntryMode.DO,
+          isRolling: false,
+        });
+
+        act(() => {
+          harness.controls.setInput("Draft for tale 2");
+          harness.controls.setAction({
+            type: LogEntryMode.STORY,
+            isRolling: false,
+          });
+        });
+
+        act(() => {
+          useTaleStore.setState({
+            ...useTaleStore.getInitialState(),
+            id: "tale-1",
+            name: "Tale",
+          });
+        });
+
+        expect(harness.controls.input).toBe("Draft for tale 1");
+        expect(harness.controls.action).toEqual({
+          type: LogEntryMode.DIRECT,
+          isRolling: true,
+        });
+      } finally {
+        harness.cleanup();
+      }
+    });
+
+    it("clears the draft text on submit while keeping the chosen mode", async () => {
+      persistenceMocks.saveTurn.mockResolvedValueOnce(undefined);
+      persistenceMocks.completePendingTurn.mockResolvedValueOnce(undefined);
+      llmMocks.send.mockImplementationOnce(async (_message, callbacks) => {
+        callbacks.onStoryStream("The guard turns around.");
+        return { status: "completed" };
+      });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => {
+          harness.controls.setAction({
+            type: LogEntryMode.SAY,
+            isRolling: true,
+          });
+          harness.controls.setInput("Who goes there?");
+        });
+        await act(async () => {
+          await harness.controls.handleSubmit();
+        });
+        await flushAsyncWork();
+
+        expect(harness.controls.input).toBe("");
+        expect(harness.controls.action).toEqual({
+          type: LogEntryMode.SAY,
+          isRolling: false,
+        });
+        expect(useComposerDraftStore.getState().drafts["tale-1"]?.text).toBe(
+          "",
+        );
+      } finally {
+        harness.cleanup();
+      }
+    });
+
+    it("restores a failed submit draft to its original tale without clobbering a switched tale", async () => {
+      let rejectSave!: (error: Error) => void;
+      persistenceMocks.saveTurn.mockReturnValueOnce(
+        new Promise<void>((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+      );
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => {
+          harness.controls.setAction({
+            type: LogEntryMode.SAY,
+            isRolling: true,
+          });
+          harness.controls.setInput("Hold the bridge!");
+        });
+
+        let submitting!: Promise<void>;
+        act(() => {
+          submitting = harness.controls.handleSubmit();
+        });
+
+        act(() => {
+          useTaleStore.setState({
+            ...useTaleStore.getInitialState(),
+            id: "tale-2",
+            name: "Other Tale",
+          });
+        });
+        act(() => {
+          harness.controls.setInput("Draft in tale 2");
+        });
+
+        await act(async () => {
+          rejectSave(new Error("Disk full"));
+          await submitting;
+        });
+
+        expect(harness.controls.input).toBe("Draft in tale 2");
+        expect(useComposerDraftStore.getState().drafts["tale-1"]).toMatchObject(
+          {
+            text: "Hold the bridge!",
+            action: { type: LogEntryMode.SAY, isRolling: true },
+          },
+        );
+      } finally {
+        consoleError.mockRestore();
+        harness.cleanup();
+      }
+    });
+
+    it("keeps newer draft text if saveTurn fails after the player already started typing again", async () => {
+      let rejectSave!: (error: Error) => void;
+      persistenceMocks.saveTurn.mockReturnValueOnce(
+        new Promise<void>((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+      );
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => {
+          harness.controls.setInput("First attempt");
+        });
+
+        let submitting!: Promise<void>;
+        act(() => {
+          submitting = harness.controls.handleSubmit();
+        });
+
+        act(() => {
+          harness.controls.setInput("Already typing something new");
+        });
+
+        await act(async () => {
+          rejectSave(new Error("Disk full"));
+          await submitting;
+        });
+
+        expect(harness.controls.input).toBe("Already typing something new");
+      } finally {
+        consoleError.mockRestore();
+        harness.cleanup();
+      }
+    });
+
+    it("persists undone player text and mode across remounts", () => {
+      persistenceMocks.undoToEntryCount.mockResolvedValueOnce(undefined);
+      useTaleStore.setState({
+        ...useTaleStore.getInitialState(),
+        id: "tale-1",
+        log: [
+          {
+            id: "player-1",
+            role: LogEntryRole.PLAYER,
+            mode: LogEntryMode.SAY,
+            text: "Stand down.",
+          },
+        ],
+        totalLogCount: 1,
+      });
+
+      const firstMount = renderSessionHarness();
+      act(() => {
+        firstMount.controls.handleUndo();
+      });
+      firstMount.cleanup();
+
+      const secondMount = renderSessionHarness();
+      try {
+        expect(secondMount.controls.input).toBe("Stand down.");
+        expect(secondMount.controls.action.type).toBe(LogEntryMode.SAY);
+      } finally {
+        secondMount.cleanup();
       }
     });
   });
