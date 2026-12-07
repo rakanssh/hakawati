@@ -1125,5 +1125,75 @@ describe("usePlaySession", () => {
         secondMount.cleanup();
       }
     });
+
+    it("reconciles an interrupted submission against the saved tale log", () => {
+      localStorage.setItem(
+        "composer-draft:tale-1",
+        JSON.stringify({
+          text: "",
+          action: { type: LogEntryMode.SAY, isRolling: false },
+          updatedAt: 100,
+          pending: {
+            id: "entry-unsaved",
+            text: "Hold the gate!",
+            action: { type: LogEntryMode.SAY, isRolling: true },
+          },
+        }),
+      );
+      localStorage.setItem(
+        "composer-draft:tale-2",
+        JSON.stringify({
+          text: "",
+          action: { type: LogEntryMode.DO, isRolling: false },
+          updatedAt: 100,
+          pending: {
+            id: "entry-saved",
+            text: "Already saved turn",
+            action: { type: LogEntryMode.DO, isRolling: true },
+          },
+        }),
+      );
+      useComposerDraftStore.getState().hydrateDrafts();
+
+      // Entry missing from tale-1 log -> restored to composer with original Roll.
+      const unsavedHarness = renderSessionHarness();
+      try {
+        expect(unsavedHarness.controls.input).toBe("Hold the gate!");
+        expect(unsavedHarness.controls.action).toEqual({
+          type: LogEntryMode.SAY,
+          isRolling: true,
+        });
+      } finally {
+        unsavedHarness.cleanup();
+      }
+
+      // Entry already saved in tale-2 log -> cleared without restoring duplicate text.
+      useTaleStore.setState({
+        ...useTaleStore.getInitialState(),
+        id: "tale-2",
+        log: [
+          {
+            id: "entry-saved",
+            role: LogEntryRole.PLAYER,
+            mode: LogEntryMode.DO,
+            text: "Already saved turn",
+          },
+        ],
+        totalLogCount: 1,
+      });
+      const savedHarness = renderSessionHarness();
+      try {
+        expect(savedHarness.controls.input).toBe("");
+        expect(savedHarness.controls.action).toEqual({
+          type: LogEntryMode.DO,
+          isRolling: false,
+        });
+        expect(
+          useComposerDraftStore.getState().drafts["tale-2"],
+        ).toBeUndefined();
+      } finally {
+        savedHarness.cleanup();
+      }
+    });
   });
 });

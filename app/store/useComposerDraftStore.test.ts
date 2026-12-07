@@ -106,33 +106,38 @@ describe("composer draft store", () => {
   });
 
   it("evicts the least recently updated drafts beyond the limit", () => {
-    const store = useComposerDraftStore.getState();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    try {
+      const store = useComposerDraftStore.getState();
 
-    for (let index = 0; index < MAX_COMPOSER_DRAFTS + 5; index += 1) {
-      store.setDraftText(String(index), `Draft ${index}`);
+      for (let index = 0; index < MAX_COMPOSER_DRAFTS + 5; index += 1) {
+        store.setDraftText(String(index), `Draft ${index}`);
+      }
+
+      const drafts = useComposerDraftStore.getState().drafts;
+      expect(Object.keys(drafts)).toHaveLength(MAX_COMPOSER_DRAFTS);
+      expect(drafts["0"]).toBeUndefined();
+      expect(drafts["4"]).toBeUndefined();
+      expect(drafts["5"]?.text).toBe("Draft 5");
+      expect(drafts[String(MAX_COMPOSER_DRAFTS + 4)]?.text).toBe(
+        `Draft ${MAX_COMPOSER_DRAFTS + 4}`,
+      );
+
+      // Touching an older entry keeps it ahead of newer untouched ones on next eviction.
+      store.setDraftText("5", "Draft 5 updated");
+      store.setDraftText("newest", "Fresh draft");
+
+      const updatedDrafts = useComposerDraftStore.getState().drafts;
+      expect(Object.keys(updatedDrafts)).toHaveLength(MAX_COMPOSER_DRAFTS);
+      expect(updatedDrafts["5"]?.text).toBe("Draft 5 updated");
+      expect(updatedDrafts["6"]).toBeUndefined();
+      expect(updatedDrafts["newest"]?.text).toBe("Fresh draft");
+    } finally {
+      nowSpy.mockRestore();
     }
-
-    const drafts = useComposerDraftStore.getState().drafts;
-    expect(Object.keys(drafts)).toHaveLength(MAX_COMPOSER_DRAFTS);
-    expect(drafts["0"]).toBeUndefined();
-    expect(drafts["4"]).toBeUndefined();
-    expect(drafts["5"]?.text).toBe("Draft 5");
-    expect(drafts[String(MAX_COMPOSER_DRAFTS + 4)]?.text).toBe(
-      `Draft ${MAX_COMPOSER_DRAFTS + 4}`,
-    );
-
-    // Touching an older entry keeps it ahead of newer untouched ones on next eviction.
-    store.setDraftText("5", "Draft 5 updated");
-    store.setDraftText("newest", "Fresh draft");
-
-    const updatedDrafts = useComposerDraftStore.getState().drafts;
-    expect(Object.keys(updatedDrafts)).toHaveLength(MAX_COMPOSER_DRAFTS);
-    expect(updatedDrafts["5"]?.text).toBe("Draft 5 updated");
-    expect(updatedDrafts["6"]).toBeUndefined();
-    expect(updatedDrafts["newest"]?.text).toBe("Fresh draft");
   });
 
-  it("sanitizes corrupted entries and recovers pending submissions on hydration", () => {
+  it("sanitizes corrupted entries and preserves pending submissions for reconciliation", () => {
     localStorage.setItem(
       `${COMPOSER_DRAFT_KEY_PREFIX}empty`,
       JSON.stringify({ text: "", action: { type: "do", isRolling: false } }),
@@ -190,10 +195,14 @@ describe("composer draft store", () => {
       updatedAt: 100,
     });
     expect(drafts.crashedSubmit).toMatchObject({
-      text: "Hold the gate!",
-      action: { type: LogEntryMode.SAY, isRolling: true },
+      text: "",
+      action: { type: LogEntryMode.SAY, isRolling: false },
+      pending: {
+        id: "sub-1",
+        text: "Hold the gate!",
+        action: { type: LogEntryMode.SAY, isRolling: true },
+      },
     });
-    expect(drafts.crashedSubmit.pending).toBeUndefined();
   });
 
   it("isolates storage quota errors so other tales still persist and clear", () => {

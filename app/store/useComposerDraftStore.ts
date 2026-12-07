@@ -1,3 +1,4 @@
+import { i18n } from "@lingui/core";
 import type { SetStateAction } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
@@ -23,8 +24,23 @@ export const COMPOSER_DRAFT_KEY_PREFIX = "composer-draft:";
 export const MAX_COMPOSER_DRAFTS = 50;
 
 const STORAGE_WARNING_TOAST_ID = "composer-draft-storage";
+const STORAGE_WARNING_FALLBACK =
+  "Draft couldn't be saved to local storage and is only kept in memory.";
+
+function getStorageWarningMessage(): string {
+  try {
+    return i18n.locale
+      ? i18n._(
+          "Draft couldn't be saved to local storage and is only kept in memory.",
+        )
+      : STORAGE_WARNING_FALLBACK;
+  } catch {
+    return STORAGE_WARNING_FALLBACK;
+  }
+}
 
 export interface PendingComposerSubmission {
+  /** Matches the LogEntry.id written to SQLite so interrupted submits can be reconciled. */
   id: string;
   text: string;
   action: Action;
@@ -58,6 +74,10 @@ interface ComposerDraftStoreType {
   ) => void;
   commitSubmission: (taleId: string, submissionId: string) => void;
   rollbackSubmission: (taleId: string, submissionId: string) => void;
+  reconcileInterruptedSubmission: (
+    taleId: string,
+    alreadySaved: boolean,
+  ) => void;
   clearDraft: (taleId: string) => void;
   resetDrafts: () => void;
   hydrateDrafts: () => void;
@@ -161,8 +181,7 @@ function combineRecoveredText(pendingText: string, newerText: string): string {
 
 function parseStoredDraft(
   raw: string,
-  now: number,
-  { recoverPending }: { recoverPending: boolean },
+  { clampFutureAt }: { clampFutureAt?: number } = {},
 ): ComposerDraft | null {
   let parsed: unknown;
   try {
@@ -175,28 +194,21 @@ function parseStoredDraft(
   }
 
   const candidate = parsed as Partial<ComposerDraft>;
-  let text = typeof candidate.text === "string" ? candidate.text : "";
-  let action = normalizeComposerAction(candidate.action);
-  let pending = normalizePendingSubmission(candidate.pending);
-
-  if (recoverPending && pending) {
-    if (!text) {
-      text = pending.text;
-      action = pending.action;
-    } else {
-      text = combineRecoveredText(pending.text, text);
-    }
-    pending = undefined;
-  }
+  const text = typeof candidate.text === "string" ? candidate.text : "";
+  const action = normalizeComposerAction(candidate.action);
+  const pending = normalizePendingSubmission(candidate.pending);
 
   if (isDefaultDraft(text, action, pending)) return null;
 
-  const updatedAt =
+  let updatedAt =
     typeof candidate.updatedAt === "number" &&
     Number.isFinite(candidate.updatedAt) &&
     candidate.updatedAt >= 0
-      ? Math.min(candidate.updatedAt, now)
+      ? candidate.updatedAt
       : 0;
+  if (clampFutureAt !== undefined && updatedAt > clampFutureAt) {
+    updatedAt = clampFutureAt;
+  }
 
   return pending
     ? { text, action, updatedAt, pending }
@@ -242,33 +254,46 @@ function pruneDraftMap(
   return { drafts: next, evictedIds };
 }
 
+/** Tracks submissions currently in flight in this JS runtime (not persisted). */
+const activeSubmissionIds = new Set<string>();
 const storageWarnedTaleIds = new Set<string>();
 
-function readAllStorageDraftEntries(): Array<{
-  taleId: string;
-  raw: string;
-}> {
+function listStoredDraftTaleIds(): string[] {
+  const ids: string[] = [];
   try {
-    const entries: Array<{ taleId: string; raw: string }> = [];
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index);
       if (!key || !key.startsWith(COMPOSER_DRAFT_KEY_PREFIX)) continue;
       const taleId = key.slice(COMPOSER_DRAFT_KEY_PREFIX.length);
-      if (!taleId) continue;
-      const raw = localStorage.getItem(key);
-      if (raw !== null) entries.push({ taleId, raw });
+      if (taleId) ids.push(taleId);
     }
-    return entries;
   } catch {
     return [];
   }
+  return ids;
 }
 
-function loadAllStoredDrafts(): Record<string, ComposerDraft> {
-  const now = Date.now();
+function readStoredDraftRaw(taleId: string): string | null {
+  try {
+    return localStorage.getItem(draftStorageKey(taleId));
+  } catch {
+    return null;
+  }
+}
+
+function hasStoredDraftKey(taleId: string): boolean {
+  return readStoredDraftRaw(taleId) !== null;
+}
+
+function loadAllStoredDrafts({
+  clampFuture,
+}: { clampFuture?: boolean } = {}): Record<string, ComposerDraft> {
+  const clampFutureAt = clampFuture ? Date.now() : undefined;
   const loaded: Record<string, ComposerDraft> = {};
-  for (const { taleId, raw } of readAllStorageDraftEntries()) {
-    const draft = parseStoredDraft(raw, now, { recoverPending: true });
+  for (const taleId of listStoredDraftTaleIds()) {
+    const raw = readStoredDraftRaw(taleId);
+    if (raw === null) continue;
+    const draft = parseStoredDraft(raw, { clampFutureAt });
     if (draft) setOwnKey(loaded, taleId, draft);
   }
   return pruneDraftMap(loaded).drafts;
@@ -283,14 +308,19 @@ function removeStoredDraft(taleId: string): void {
   }
 }
 
-function pruneStoredDrafts(protectedTaleId: string): string[] {
-  const now = Date.now();
-  const entries = readAllStorageDraftEntries();
-  if (entries.length <= MAX_COMPOSER_DRAFTS) return [];
+function pruneStoredDrafts(
+  protectedTaleId: string,
+  maxKept = MAX_COMPOSER_DRAFTS,
+): string[] {
+  const taleIds = listStoredDraftTaleIds();
+  if (taleIds.length <= maxKept) return [];
 
-  const ranked = entries
-    .map(({ taleId, raw }, index) => {
-      const parsed = parseStoredDraft(raw, now, { recoverPending: false });
+  const ranked = taleIds
+    .map((taleId, index) => {
+      const raw = readStoredDraftRaw(taleId);
+      // Do not clamp updatedAt here: fast sequential writes advance updatedAt
+      // monotonically past Date.now() so LRU ordering stays exact.
+      const parsed = raw !== null ? parseStoredDraft(raw) : null;
       return {
         taleId,
         index,
@@ -306,22 +336,30 @@ function pruneStoredDrafts(protectedTaleId: string): string[] {
     );
 
   const evictedIds: string[] = [];
-  for (const entry of ranked.slice(MAX_COMPOSER_DRAFTS)) {
+  for (const entry of ranked.slice(maxKept)) {
     removeStoredDraft(entry.taleId);
     evictedIds.push(entry.taleId);
   }
   return evictedIds;
 }
 
-function writeStoredDraft(taleId: string, draft: ComposerDraft): string[] {
+function writeStoredDraft(
+  taleId: string,
+  draft: ComposerDraft,
+  { isNewKey }: { isNewKey: boolean },
+): string[] {
   const serialized = JSON.stringify(draft);
   try {
     localStorage.setItem(draftStorageKey(taleId), serialized);
     storageWarnedTaleIds.delete(taleId);
-    return pruneStoredDrafts(taleId);
+    return isNewKey ? pruneStoredDrafts(taleId, MAX_COMPOSER_DRAFTS) : [];
   } catch (error) {
-    // Free excess older drafts once and retry before keeping this draft in memory only.
-    const evictedIds = pruneStoredDrafts(taleId);
+    // When a brand-new key hits quota at the cap, leave room for the incoming
+    // entry before retrying once.
+    const maxKept = hasStoredDraftKey(taleId)
+      ? MAX_COMPOSER_DRAFTS
+      : Math.max(0, MAX_COMPOSER_DRAFTS - 1);
+    const evictedIds = pruneStoredDrafts(taleId, maxKept);
     if (evictedIds.length > 0) {
       try {
         localStorage.setItem(draftStorageKey(taleId), serialized);
@@ -334,26 +372,85 @@ function writeStoredDraft(taleId: string, draft: ComposerDraft): string[] {
     console.warn("Failed to persist composer draft:", error);
     if (!storageWarnedTaleIds.has(taleId)) {
       storageWarnedTaleIds.add(taleId);
-      toast.warning(
-        "Draft is too large for browser storage and is only kept in memory until sent.",
-        { id: STORAGE_WARNING_TOAST_ID },
-      );
+      toast.warning(getStorageWarningMessage(), {
+        id: STORAGE_WARNING_TOAST_ID,
+      });
     }
     return evictedIds;
   }
 }
 
 function removeAllStoredDrafts(): void {
+  activeSubmissionIds.clear();
   storageWarnedTaleIds.clear();
-  for (const { taleId } of readAllStorageDraftEntries()) {
+  for (const taleId of listStoredDraftTaleIds()) {
     removeStoredDraft(taleId);
   }
+}
+
+function applyFinalizedDraft(
+  state: ComposerDraftStoreType,
+  taleId: string,
+  nextDraft: ComposerDraft,
+): Partial<ComposerDraftStoreType> {
+  const isNewKey = !hasOwnKey(state.drafts, taleId);
+  const evictedFromStorage = writeStoredDraft(taleId, nextDraft, { isNewKey });
+  let nextDrafts = cloneWithDraft(state.drafts, taleId, nextDraft);
+  for (const evictedId of evictedFromStorage) {
+    if (evictedId !== taleId) nextDrafts = omitDraft(nextDrafts, evictedId);
+  }
+  return {
+    drafts: pruneDraftMap(nextDrafts, MAX_COMPOSER_DRAFTS, taleId).drafts,
+  };
+}
+
+function commitPendingDraft(
+  state: ComposerDraftStoreType,
+  taleId: string,
+  current: ComposerDraft,
+): Partial<ComposerDraftStoreType> {
+  if (current.pending) activeSubmissionIds.delete(current.pending.id);
+
+  if (isDefaultDraft(current.text, current.action)) {
+    removeStoredDraft(taleId);
+    return { drafts: omitDraft(state.drafts, taleId) };
+  }
+
+  const nextDraft: ComposerDraft = {
+    text: current.text,
+    action: current.action,
+    updatedAt: nextUpdatedAt(state.drafts),
+  };
+  writeStoredDraft(taleId, nextDraft, { isNewKey: false });
+  return { drafts: cloneWithDraft(state.drafts, taleId, nextDraft) };
+}
+
+function rollbackPendingDraft(
+  state: ComposerDraftStoreType,
+  taleId: string,
+  current: ComposerDraft,
+): Partial<ComposerDraftStoreType> {
+  const pending = current.pending;
+  if (!pending) return state;
+  activeSubmissionIds.delete(pending.id);
+
+  const hasNewerText = current.text.length > 0;
+  const restoredDraft: ComposerDraft = {
+    text: hasNewerText
+      ? combineRecoveredText(pending.text, current.text)
+      : pending.text,
+    // Keep an unrelated newer draft's mode and Roll intact; restore the
+    // failed submission's action only when restoring it on its own.
+    action: hasNewerText ? current.action : pending.action,
+    updatedAt: nextUpdatedAt(state.drafts),
+  };
+  return applyFinalizedDraft(state, taleId, restoredDraft);
 }
 
 /** Unsent composer drafts per tale, stored independently per tale across reloads and instances. */
 export const useComposerDraftStore = create<ComposerDraftStoreType>()(
   (set) => ({
-    drafts: loadAllStoredDrafts(),
+    drafts: loadAllStoredDrafts({ clampFuture: true }),
     setDraftText: (taleId, next) =>
       set((state) => {
         if (!taleId) return state;
@@ -379,15 +476,7 @@ export const useComposerDraftStore = create<ComposerDraftStoreType>()(
               action: current.action,
               updatedAt: nextUpdatedAt(state.drafts),
             };
-        const evictedFromStorage = writeStoredDraft(taleId, nextDraft);
-        let nextDrafts = cloneWithDraft(state.drafts, taleId, nextDraft);
-        for (const evictedId of evictedFromStorage) {
-          if (evictedId !== taleId)
-            nextDrafts = omitDraft(nextDrafts, evictedId);
-        }
-        return {
-          drafts: pruneDraftMap(nextDrafts, MAX_COMPOSER_DRAFTS, taleId).drafts,
-        };
+        return applyFinalizedDraft(state, taleId, nextDraft);
       }),
     setDraftAction: (taleId, next) =>
       set((state) => {
@@ -421,20 +510,15 @@ export const useComposerDraftStore = create<ComposerDraftStoreType>()(
               action: nextAction,
               updatedAt: nextUpdatedAt(state.drafts),
             };
-        const evictedFromStorage = writeStoredDraft(taleId, nextDraft);
-        let nextDrafts = cloneWithDraft(state.drafts, taleId, nextDraft);
-        for (const evictedId of evictedFromStorage) {
-          if (evictedId !== taleId)
-            nextDrafts = omitDraft(nextDrafts, evictedId);
-        }
-        return {
-          drafts: pruneDraftMap(nextDrafts, MAX_COMPOSER_DRAFTS, taleId).drafts,
-        };
+        return applyFinalizedDraft(state, taleId, nextDraft);
       }),
     beginSubmission: (taleId, submission) =>
       set((state) => {
         if (!taleId || !submission.id || !submission.text) return state;
         const current = getComposerDraft(state.drafts, taleId);
+        if (current.pending) return state;
+
+        activeSubmissionIds.add(submission.id);
         const normalizedAction = normalizeComposerAction(submission.action);
         const nextAction: Action = {
           type: current.action.type,
@@ -450,67 +534,42 @@ export const useComposerDraftStore = create<ComposerDraftStoreType>()(
             action: normalizedAction,
           },
         };
-        const evictedFromStorage = writeStoredDraft(taleId, nextDraft);
-        let nextDrafts = cloneWithDraft(state.drafts, taleId, nextDraft);
-        for (const evictedId of evictedFromStorage) {
-          if (evictedId !== taleId)
-            nextDrafts = omitDraft(nextDrafts, evictedId);
-        }
-        return {
-          drafts: pruneDraftMap(nextDrafts, MAX_COMPOSER_DRAFTS, taleId).drafts,
-        };
+        return applyFinalizedDraft(state, taleId, nextDraft);
       }),
     commitSubmission: (taleId, submissionId) =>
       set((state) => {
         if (!taleId || !hasOwnKey(state.drafts, taleId)) return state;
         const current = state.drafts[taleId];
         if (current.pending?.id !== submissionId) return state;
-
-        if (isDefaultDraft(current.text, current.action)) {
-          removeStoredDraft(taleId);
-          return { drafts: omitDraft(state.drafts, taleId) };
-        }
-
-        const nextDraft: ComposerDraft = {
-          text: current.text,
-          action: current.action,
-          updatedAt: current.updatedAt,
-        };
-        writeStoredDraft(taleId, nextDraft);
-        return { drafts: cloneWithDraft(state.drafts, taleId, nextDraft) };
+        return commitPendingDraft(state, taleId, current);
       }),
     rollbackSubmission: (taleId, submissionId) =>
       set((state) => {
         if (!taleId || !hasOwnKey(state.drafts, taleId)) return state;
         const current = state.drafts[taleId];
         if (current.pending?.id !== submissionId) return state;
-
-        const pending = current.pending;
-        const hasNewerText = current.text.length > 0;
-        const restoredDraft: ComposerDraft = {
-          text: hasNewerText
-            ? combineRecoveredText(pending.text, current.text)
-            : pending.text,
-          // Keep an unrelated newer draft's mode and Roll intact; restore the
-          // failed submission's action only when restoring it on its own.
-          action: hasNewerText ? current.action : pending.action,
-          updatedAt: nextUpdatedAt(state.drafts),
-        };
-        const evictedFromStorage = writeStoredDraft(taleId, restoredDraft);
-        let nextDrafts = cloneWithDraft(state.drafts, taleId, restoredDraft);
-        for (const evictedId of evictedFromStorage) {
-          if (evictedId !== taleId)
-            nextDrafts = omitDraft(nextDrafts, evictedId);
+        return rollbackPendingDraft(state, taleId, current);
+      }),
+    reconcileInterruptedSubmission: (taleId, alreadySaved) =>
+      set((state) => {
+        if (!taleId || !hasOwnKey(state.drafts, taleId)) return state;
+        const current = state.drafts[taleId];
+        if (!current.pending || activeSubmissionIds.has(current.pending.id)) {
+          return state;
         }
-        return {
-          drafts: pruneDraftMap(nextDrafts, MAX_COMPOSER_DRAFTS, taleId).drafts,
-        };
+        return alreadySaved
+          ? commitPendingDraft(state, taleId, current)
+          : rollbackPendingDraft(state, taleId, current);
       }),
     clearDraft: (taleId) =>
       set((state) => {
         if (!taleId) return state;
+        const current = hasOwnKey(state.drafts, taleId)
+          ? state.drafts[taleId]
+          : undefined;
+        if (current?.pending) activeSubmissionIds.delete(current.pending.id);
         removeStoredDraft(taleId);
-        if (!hasOwnKey(state.drafts, taleId)) return state;
+        if (!current) return state;
         return { drafts: omitDraft(state.drafts, taleId) };
       }),
     resetDrafts: () => {
@@ -520,11 +579,47 @@ export const useComposerDraftStore = create<ComposerDraftStoreType>()(
       );
     },
     hydrateDrafts: () => {
+      activeSubmissionIds.clear();
       storageWarnedTaleIds.clear();
-      set({ drafts: loadAllStoredDrafts() });
+      set({ drafts: loadAllStoredDrafts({ clampFuture: true }) });
     },
   }),
 );
+
+function syncTaleFromStorage(taleId: string): void {
+  const raw = readStoredDraftRaw(taleId);
+  const stored = raw !== null ? parseStoredDraft(raw) : null;
+
+  useComposerDraftStore.setState((state) => {
+    const current = hasOwnKey(state.drafts, taleId)
+      ? state.drafts[taleId]
+      : undefined;
+
+    // Never drop an in-flight local submission or an unpersisted memory-only draft
+    // unless storage now holds a strictly newer write.
+    if (!stored) {
+      if (
+        !current ||
+        storageWarnedTaleIds.has(taleId) ||
+        (current.pending && activeSubmissionIds.has(current.pending.id))
+      ) {
+        return state;
+      }
+      storageWarnedTaleIds.delete(taleId);
+      return { drafts: omitDraft(state.drafts, taleId) };
+    }
+
+    if (current && stored.updatedAt <= current.updatedAt) {
+      return state;
+    }
+
+    storageWarnedTaleIds.delete(taleId);
+    const nextDrafts = cloneWithDraft(state.drafts, taleId, stored);
+    return {
+      drafts: pruneDraftMap(nextDrafts, MAX_COMPOSER_DRAFTS, taleId).drafts,
+    };
+  });
+}
 
 if (
   typeof window !== "undefined" &&
@@ -532,35 +627,30 @@ if (
 ) {
   window.addEventListener("storage", (event) => {
     if (event.key === null) {
-      storageWarnedTaleIds.clear();
-      useComposerDraftStore.setState({ drafts: {} });
-      return;
-    }
-    if (!event.key.startsWith(COMPOSER_DRAFT_KEY_PREFIX)) return;
-    const taleId = event.key.slice(COMPOSER_DRAFT_KEY_PREFIX.length);
-    if (!taleId) return;
-
-    if (event.newValue === null) {
-      storageWarnedTaleIds.delete(taleId);
+      // Reconcile against current storage rather than blindly wiping newer local writes.
+      const storedDrafts = loadAllStoredDrafts({ clampFuture: false });
       useComposerDraftStore.setState((state) => {
-        if (!hasOwnKey(state.drafts, taleId)) return state;
-        return { drafts: omitDraft(state.drafts, taleId) };
+        const merged: Record<string, ComposerDraft> = {};
+        for (const [taleId, draft] of Object.entries(storedDrafts)) {
+          setOwnKey(merged, taleId, draft);
+        }
+        for (const [taleId, draft] of Object.entries(state.drafts)) {
+          if (
+            !hasOwnKey(merged, taleId) &&
+            (storageWarnedTaleIds.has(taleId) ||
+              (draft.pending && activeSubmissionIds.has(draft.pending.id)))
+          ) {
+            setOwnKey(merged, taleId, draft);
+          }
+        }
+        return { drafts: pruneDraftMap(merged).drafts };
       });
       return;
     }
 
-    const parsed = parseStoredDraft(event.newValue, Date.now(), {
-      recoverPending: false,
-    });
-    useComposerDraftStore.setState((state) => {
-      if (!parsed) {
-        if (!hasOwnKey(state.drafts, taleId)) return state;
-        return { drafts: omitDraft(state.drafts, taleId) };
-      }
-      const nextDrafts = cloneWithDraft(state.drafts, taleId, parsed);
-      return {
-        drafts: pruneDraftMap(nextDrafts, MAX_COMPOSER_DRAFTS, taleId).drafts,
-      };
-    });
+    if (!event.key.startsWith(COMPOSER_DRAFT_KEY_PREFIX)) return;
+    const taleId = event.key.slice(COMPOSER_DRAFT_KEY_PREFIX.length);
+    if (!taleId) return;
+    syncTaleFromStorage(taleId);
   });
 }

@@ -354,7 +354,6 @@ export function usePlaySession(
   const assistantWriting = usePlayActivityStore(
     (state) => state.assistantWriting > 0,
   );
-  const saving = persisting || assistantWriting;
   const narratorConfig = useSettingsStore((state) => state.modelRoles.narrator);
   const randomSeed = useSettingsStore((state) => state.randomSeed);
 
@@ -362,11 +361,23 @@ export function usePlaySession(
     useTaleStore();
 
   const taleId = useTaleStore((state) => state.id);
+  const loadingTaleId = useTaleStore((state) => state.loadingTaleId);
+  const log = useTaleStore((state) => state.log);
   const draft = useComposerDraftStore((state) =>
     getComposerDraft(state.drafts, taleId),
   );
   const input = draft.text;
   const action = draft.action;
+  const pendingSubmission = draft.pending;
+  const saving = persisting || assistantWriting || Boolean(pendingSubmission);
+
+  useEffect(() => {
+    if (!taleId || !pendingSubmission || loadingTaleId === taleId) return;
+    useComposerDraftStore.getState().reconcileInterruptedSubmission(
+      taleId,
+      log.some((entry) => entry.id === pendingSubmission.id),
+    );
+  }, [taleId, loadingTaleId, log, pendingSubmission]);
 
   const setInput: Dispatch<SetStateAction<string>> = useCallback(
     (next) => {
@@ -728,10 +739,10 @@ export function usePlaySession(
     const wasRolling = action.isRolling && logMode !== LogEntryMode.STORY;
     const roll = wasRolling ? rollD100() : undefined;
     const sessionRevision = sessionRevisionRef.current;
-    const submissionId = nanoid();
+    const entryId = nanoid();
     const startSubmission = () => {
       useComposerDraftStore.getState().beginSubmission(submittedTaleId, {
-        id: submissionId,
+        id: entryId,
         text: submittedInput,
         action: { type: logMode, isRolling: wasRolling },
       });
@@ -739,12 +750,12 @@ export function usePlaySession(
     const completeSubmission = () => {
       useComposerDraftStore
         .getState()
-        .commitSubmission(submittedTaleId, submissionId);
+        .commitSubmission(submittedTaleId, entryId);
     };
     const failSubmission = () => {
       useComposerDraftStore
         .getState()
-        .rollbackSubmission(submittedTaleId, submissionId);
+        .rollbackSubmission(submittedTaleId, entryId);
     };
 
     if (logMode === LogEntryMode.STORY) {
@@ -752,7 +763,7 @@ export function usePlaySession(
       const previousLogCount = useTaleStore.getState().totalLogCount;
       const lastChainId = useTaleStore.getState().log.at(-1)?.chainId;
       const storyEntry: LogEntry = {
-        id: nanoid(),
+        id: entryId,
         role: LogEntryRole.GM,
         text: "\n\n" + submittedInput + " ",
         mode: LogEntryMode.STORY,
@@ -792,7 +803,7 @@ export function usePlaySession(
           : submittedInput;
       const previousLogCount = useTaleStore.getState().totalLogCount;
       const playerEntry: LogEntry = {
-        id: nanoid(),
+        id: entryId,
         role: LogEntryRole.PLAYER,
         text: finalMessage,
         mode: logMode,
