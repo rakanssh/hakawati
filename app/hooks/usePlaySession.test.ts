@@ -15,6 +15,10 @@ const llmMocks = vi.hoisted(() => ({
   cancel: vi.fn(),
 }));
 
+const repositoryMocks = vi.hoisted(() => ({
+  getLogEntries: vi.fn(),
+}));
+
 const persistenceMocks = vi.hoisted(() => ({
   save: vi.fn(),
   saveTurn: vi.fn(),
@@ -43,7 +47,9 @@ vi.mock("@/hooks/useGameSaves", () => ({
   }),
 }));
 
-vi.mock("@/repositories/tale.repository", () => ({ getLogEntries: vi.fn() }));
+vi.mock("@/repositories/tale.repository", () => ({
+  getLogEntries: repositoryMocks.getLogEntries,
+}));
 vi.mock("@/prompts", () => ({ getActiveStorytellerPrompt: () => "" }));
 
 vi.mock("@lingui/core/macro", () => ({
@@ -896,7 +902,7 @@ describe("usePlaySession", () => {
           await flushAsyncWork();
 
           expect(llmMocks.send).toHaveBeenCalledWith(
-            { text: "", mode: LogEntryMode.CONTINUE },
+            { text: "Begin the story.", mode: LogEntryMode.DIRECT },
             expect.any(Object),
           );
           expect(
@@ -917,7 +923,6 @@ describe("usePlaySession", () => {
         const directEntry: LogEntry = {
           id: "direct-1",
           role: LogEntryRole.PLAYER,
-          mode: LogEntryMode.DIRECT,
           text: "Start in a rainy tavern.",
         };
         useTaleStore.setState({ log: [directEntry], totalLogCount: 1 });
@@ -953,7 +958,7 @@ describe("usePlaySession", () => {
       },
     );
 
-    it("retries a standalone opening GM entry and restores it if aborted before text", async () => {
+    it("retries a standalone opening GM entry and preserves it on abort or empty error", async () => {
       const opening: LogEntry = {
         id: "gm-opening",
         role: LogEntryRole.GM,
@@ -962,10 +967,18 @@ describe("usePlaySession", () => {
       };
       useTaleStore.setState({ log: [opening], totalLogCount: 1 });
       persistenceMocks.retryEntry.mockResolvedValueOnce(undefined);
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
       llmMocks.send
         .mockResolvedValueOnce({
           status: "aborted",
           error: new DOMException("Aborted", "AbortError"),
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          const error = new Error("Provider down");
+          callbacks.onError(error);
+          return { status: "error", error };
         })
         .mockImplementationOnce(async (_message, callbacks) => {
           callbacks.onStoryStream("Second opening.");
@@ -981,8 +994,13 @@ describe("usePlaySession", () => {
 
         act(() => harness.controls.handleRetry());
         await flushAsyncWork();
+        expect(useTaleStore.getState().log).toEqual([opening]);
+        expect(persistenceMocks.retryEntry).not.toHaveBeenCalled();
+
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
         expect(llmMocks.send).toHaveBeenLastCalledWith(
-          { text: "", mode: LogEntryMode.CONTINUE },
+          { text: "Begin the story.", mode: LogEntryMode.DIRECT },
           expect.any(Object),
         );
         expect(persistenceMocks.retryEntry).toHaveBeenCalledWith(
@@ -993,6 +1011,61 @@ describe("usePlaySession", () => {
         expect(useTaleStore.getState().log.map((entry) => entry.text)).toEqual([
           "Second opening.",
         ]);
+      } finally {
+        consoleError.mockRestore();
+        harness.cleanup();
+      }
+    });
+
+    it("loads stored tail entries before retrying when the loaded window is empty", async () => {
+      const olderPlayer: LogEntry = {
+        id: "player-older",
+        role: LogEntryRole.PLAYER,
+        mode: LogEntryMode.DO,
+        text: "Knock on the gate",
+      };
+      const olderGm: LogEntry = {
+        id: "gm-older",
+        role: LogEntryRole.GM,
+        text: "No answer.",
+      };
+      useTaleStore.setState({
+        log: [],
+        oldestLoadedIndex: 10,
+        totalLogCount: 10,
+      });
+      repositoryMocks.getLogEntries.mockResolvedValueOnce([
+        olderPlayer,
+        olderGm,
+      ]);
+      persistenceMocks.retryTurn.mockResolvedValueOnce(undefined);
+      llmMocks.send.mockImplementationOnce(async (_message, callbacks) => {
+        callbacks.onStoryStream("Footsteps approach.");
+        return { status: "completed" };
+      });
+      const harness = renderSessionHarness();
+
+      try {
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+
+        expect(repositoryMocks.getLogEntries).toHaveBeenCalledWith(
+          "tale-1",
+          8,
+          2,
+        );
+        expect(llmMocks.send).toHaveBeenCalledWith(
+          { text: "Knock on the gate", mode: LogEntryMode.DO },
+          expect.any(Object),
+        );
+        expect(persistenceMocks.retryTurn).toHaveBeenCalledWith(
+          "tale-1",
+          [olderPlayer, olderGm],
+          [
+            olderPlayer,
+            expect.objectContaining({ text: "Footsteps approach." }),
+          ],
+        );
       } finally {
         harness.cleanup();
       }
