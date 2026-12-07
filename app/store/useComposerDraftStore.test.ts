@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LogEntryMode } from "@/types/log.type";
 import {
+  COMPOSER_DRAFT_KEY_PREFIX,
   MAX_COMPOSER_DRAFTS,
+  getComposerDraft,
   useComposerDraftStore,
 } from "./useComposerDraftStore";
 
 describe("composer draft store", () => {
   beforeEach(() => {
     localStorage.clear();
-    useComposerDraftStore.setState({ drafts: {} });
+    useComposerDraftStore.getState().resetDrafts();
   });
 
   it("keeps separate drafts per tale and supports functional updaters", () => {
@@ -30,6 +32,12 @@ describe("composer draft store", () => {
       text: "Walk down the alley",
       action: { type: LogEntryMode.DO, isRolling: false },
     });
+    expect(
+      localStorage.getItem(`${COMPOSER_DRAFT_KEY_PREFIX}tale-a`),
+    ).not.toBeNull();
+    expect(
+      localStorage.getItem(`${COMPOSER_DRAFT_KEY_PREFIX}tale-b`),
+    ).not.toBeNull();
   });
 
   it("prunes a draft when returned to the default empty state", () => {
@@ -40,6 +48,9 @@ describe("composer draft store", () => {
 
     store.setDraftText("tale-a", "");
     expect("tale-a" in useComposerDraftStore.getState().drafts).toBe(false);
+    expect(
+      localStorage.getItem(`${COMPOSER_DRAFT_KEY_PREFIX}tale-a`),
+    ).toBeNull();
 
     store.setDraftAction("tale-a", {
       type: LogEntryMode.DIRECT,
@@ -68,18 +79,27 @@ describe("composer draft store", () => {
     });
   });
 
-  it("ignores empty tale IDs and clears individual drafts", () => {
+  it("ignores empty tale IDs, handles prototype keys safely, and clears individual drafts", () => {
     const store = useComposerDraftStore.getState();
 
     store.setDraftText("", "orphan");
     store.setDraftAction("", { type: LogEntryMode.SAY, isRolling: true });
     expect(useComposerDraftStore.getState().drafts).toEqual({});
+    expect(
+      getComposerDraft(useComposerDraftStore.getState().drafts, "constructor"),
+    ).toMatchObject({
+      text: "",
+      action: { type: LogEntryMode.DO, isRolling: false },
+    });
 
     store.setDraftText("tale-a", "Draft A");
     store.setDraftText("tale-b", "Draft B");
     store.clearDraft("tale-a");
 
     expect(useComposerDraftStore.getState().drafts["tale-a"]).toBeUndefined();
+    expect(
+      localStorage.getItem(`${COMPOSER_DRAFT_KEY_PREFIX}tale-a`),
+    ).toBeNull();
     expect(useComposerDraftStore.getState().drafts["tale-b"]?.text).toBe(
       "Draft B",
     );
@@ -112,35 +132,50 @@ describe("composer draft store", () => {
     expect(updatedDrafts["newest"]?.text).toBe("Fresh draft");
   });
 
-  it("sanitizes corrupted entries during persistence rehydration", async () => {
+  it("sanitizes corrupted entries and recovers pending submissions on hydration", () => {
     localStorage.setItem(
-      "composer-drafts",
+      `${COMPOSER_DRAFT_KEY_PREFIX}empty`,
+      JSON.stringify({ text: "", action: { type: "do", isRolling: false } }),
+    );
+    localStorage.setItem(
+      `${COMPOSER_DRAFT_KEY_PREFIX}storyWithRoll`,
       JSON.stringify({
-        state: {
-          drafts: {
-            "": { text: "bad key", action: { type: "do", isRolling: false } },
-            empty: { text: "", action: { type: "do", isRolling: false } },
-            storyWithRoll: {
-              text: "Narration",
-              action: { type: "story", isRolling: true },
-              updatedAt: Date.now() + 999_999,
-            },
-            unknownMode: {
-              text: "Still keep text",
-              action: { type: "continue", isRolling: true },
-              updatedAt: 100,
-            },
-            corrupted: "not-an-object",
-          },
-        },
-        version: 0,
+        text: "Narration",
+        action: { type: "story", isRolling: true },
+        updatedAt: Date.now() + 999_999,
       }),
     );
+    localStorage.setItem(
+      `${COMPOSER_DRAFT_KEY_PREFIX}unknownMode`,
+      JSON.stringify({
+        text: "Still keep text",
+        action: { type: "continue", isRolling: true },
+        updatedAt: 100,
+      }),
+    );
+    localStorage.setItem(
+      `${COMPOSER_DRAFT_KEY_PREFIX}crashedSubmit`,
+      JSON.stringify({
+        text: "",
+        action: { type: "say", isRolling: false },
+        updatedAt: 200,
+        pending: {
+          id: "sub-1",
+          text: "Hold the gate!",
+          action: { type: "say", isRolling: true },
+        },
+      }),
+    );
+    localStorage.setItem(
+      `${COMPOSER_DRAFT_KEY_PREFIX}corrupted`,
+      "not-valid-json{",
+    );
 
-    await useComposerDraftStore.persist.rehydrate();
+    useComposerDraftStore.getState().hydrateDrafts();
     const drafts = useComposerDraftStore.getState().drafts;
 
     expect(Object.keys(drafts).sort()).toEqual([
+      "crashedSubmit",
       "storyWithRoll",
       "unknownMode",
     ]);
@@ -154,28 +189,48 @@ describe("composer draft store", () => {
       action: { type: LogEntryMode.DO, isRolling: true },
       updatedAt: 100,
     });
+    expect(drafts.crashedSubmit).toMatchObject({
+      text: "Hold the gate!",
+      action: { type: LogEntryMode.SAY, isRolling: true },
+    });
+    expect(drafts.crashedSubmit.pending).toBeUndefined();
   });
 
-  it("survives localStorage write errors without throwing", () => {
+  it("isolates storage quota errors so other tales still persist and clear", () => {
     const warnSpy = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
+    const originalSetItem = Storage.prototype.setItem;
     const setItemSpy = vi
       .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw new Error("QuotaExceededError");
+      .mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key === `${COMPOSER_DRAFT_KEY_PREFIX}tale-big`) {
+          throw new Error("QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
       });
 
     try {
+      const store = useComposerDraftStore.getState();
+      store.setDraftText("tale-clear", "Will be deleted");
       expect(() =>
-        useComposerDraftStore
-          .getState()
-          .setDraftText("tale-a", "Unsaved if storage full"),
+        store.setDraftText("tale-big", "Too large for storage"),
       ).not.toThrow();
-      expect(useComposerDraftStore.getState().drafts["tale-a"]?.text).toBe(
-        "Unsaved if storage full",
+      store.setDraftText("tale-ok", "Still persists");
+      store.clearDraft("tale-clear");
+
+      expect(useComposerDraftStore.getState().drafts["tale-big"]?.text).toBe(
+        "Too large for storage",
       );
-      expect(warnSpy).toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+
+      useComposerDraftStore.getState().hydrateDrafts();
+      expect(useComposerDraftStore.getState().drafts["tale-ok"]?.text).toBe(
+        "Still persists",
+      );
+      expect(
+        useComposerDraftStore.getState().drafts["tale-clear"],
+      ).toBeUndefined();
     } finally {
       setItemSpy.mockRestore();
       warnSpy.mockRestore();

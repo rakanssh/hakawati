@@ -389,11 +389,12 @@ describe("PlayInputControls keyboard shortcuts", () => {
       altKey: true,
       shiftKey: true,
     });
-    pressShortcut(globalThis, {
+    const repeatEvent = pressShortcut(harness.textarea(), {
       code: "Digit2",
       altKey: true,
       repeat: true,
     });
+    expect(repeatEvent.defaultPrevented).toBe(true);
     expect(harness.onActionChange).not.toHaveBeenCalled();
 
     // Open dialog blocks composer shortcuts

@@ -72,7 +72,6 @@ describe("deleting a library tale", () => {
     mocks.refresh.mockResolvedValue(undefined);
     useTaleStore.setState(loadedTale("A"));
     useLastPlayedStore.getState().setLastPlayedTaleId("A");
-    localStorage.removeItem("composer-drafts");
     useComposerDraftStore.getState().resetDrafts();
   });
   afterEach(() => cleanup());

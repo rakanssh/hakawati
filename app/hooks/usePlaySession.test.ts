@@ -87,7 +87,6 @@ describe("usePlaySession", () => {
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     ).IS_REACT_ACT_ENVIRONMENT = true;
     vi.clearAllMocks();
-    localStorage.removeItem("composer-drafts");
     useComposerDraftStore.getState().resetDrafts();
     useTaleStore.setState({
       ...useTaleStore.getInitialState(),
@@ -1048,7 +1047,7 @@ describe("usePlaySession", () => {
       }
     });
 
-    it("keeps newer draft text if saveTurn fails after the player already started typing again", async () => {
+    it("recovers a failed rolled submit alongside a newer unrolled draft without leaking Roll", async () => {
       let rejectSave!: (error: Error) => void;
       persistenceMocks.saveTurn.mockReturnValueOnce(
         new Promise<void>((_resolve, reject) => {
@@ -1062,6 +1061,10 @@ describe("usePlaySession", () => {
 
       try {
         act(() => {
+          harness.controls.setAction({
+            type: LogEntryMode.DO,
+            isRolling: true,
+          });
           harness.controls.setInput("First attempt");
         });
 
@@ -1079,7 +1082,13 @@ describe("usePlaySession", () => {
           await submitting;
         });
 
-        expect(harness.controls.input).toBe("Already typing something new");
+        expect(harness.controls.input).toBe(
+          "First attempt\n\nAlready typing something new",
+        );
+        expect(harness.controls.action).toEqual({
+          type: LogEntryMode.DO,
+          isRolling: false,
+        });
       } finally {
         consoleError.mockRestore();
         harness.cleanup();

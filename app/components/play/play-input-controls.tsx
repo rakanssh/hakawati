@@ -159,7 +159,6 @@ function useComposerShortcuts({
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey ||
-        event.repeat ||
         event.isComposing
       ) {
         return;
@@ -175,13 +174,13 @@ function useComposerShortcuts({
       const nextMode = getModeForShortcutCode(event.code);
       if (nextMode) {
         event.preventDefault();
-        onSelectMode(nextMode);
+        if (!event.repeat) onSelectMode(nextMode);
         return;
       }
 
       if (event.code === "KeyD") {
         event.preventDefault();
-        onToggleRoll();
+        if (!event.repeat) onToggleRoll();
       }
     };
 

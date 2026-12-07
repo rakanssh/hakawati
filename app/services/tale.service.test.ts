@@ -34,7 +34,6 @@ import { deleteTaleById } from "./tale.service";
 describe("deleteTaleById", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.removeItem("composer-drafts");
     useComposerDraftStore.getState().resetDrafts();
     mocks.keepOpenChat.mockResolvedValue(undefined);
     mocks.deleteTale.mockResolvedValue(undefined);
