@@ -24,11 +24,6 @@ import {
   useLogControlShortcuts,
 } from "@/components/play/log";
 import { getPlaceholderMessage, type Action } from "@/lib/play-utils";
-import {
-  COMPOSER_ACTION_MODES,
-  isComposerActionMode,
-  type ComposerActionMode,
-} from "@/store/useComposerDraftStore";
 import { detectPlatform, Platform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -63,6 +58,15 @@ interface PlayInputControlsProps {
   onRedo: () => void;
 }
 
+const ACTION_MODES = [
+  LogEntryMode.DO,
+  LogEntryMode.SAY,
+  LogEntryMode.STORY,
+  LogEntryMode.DIRECT,
+] as const;
+
+type InputActionMode = (typeof ACTION_MODES)[number];
+
 /** Switching mode or rolling leaves focus in the input, so a phone's keyboard stays open. */
 function keepTypingFocus(event: React.MouseEvent) {
   event.preventDefault();
@@ -73,7 +77,7 @@ const ACTION_MODE_ICONS = {
   [LogEntryMode.SAY]: SpeechIcon,
   [LogEntryMode.STORY]: BookIcon,
   [LogEntryMode.DIRECT]: MegaphoneIcon,
-} satisfies Record<ComposerActionMode, typeof HandIcon>;
+} satisfies Record<InputActionMode, typeof HandIcon>;
 
 // The open tab wears the colour the log gives that kind of turn.
 const ACTION_MODE_TAB_COLORS = {
@@ -81,16 +85,20 @@ const ACTION_MODE_TAB_COLORS = {
   [LogEntryMode.SAY]: "text-log-say",
   [LogEntryMode.STORY]: "text-primary",
   [LogEntryMode.DIRECT]: "text-log-direct",
-} satisfies Record<ComposerActionMode, string>;
+} satisfies Record<InputActionMode, string>;
 
 const ACTION_MODE_SHORTCUT_KEYS = {
   [LogEntryMode.DO]: "1",
   [LogEntryMode.SAY]: "2",
   [LogEntryMode.STORY]: "3",
   [LogEntryMode.DIRECT]: "4",
-} satisfies Record<ComposerActionMode, string>;
+} satisfies Record<InputActionMode, string>;
 
-function getModeForShortcutCode(code: string): ComposerActionMode | null {
+function isInputActionMode(mode: LogEntryMode): mode is InputActionMode {
+  return ACTION_MODES.includes(mode as InputActionMode);
+}
+
+function getModeForShortcutCode(code: string): InputActionMode | null {
   switch (code) {
     case "Digit1":
       return LogEntryMode.DO;
@@ -139,7 +147,7 @@ function isEditableOutsideComposer(target: EventTarget | null): boolean {
 }
 
 interface ComposerShortcutProps {
-  onSelectMode: (mode: ComposerActionMode) => void;
+  onSelectMode: (mode: InputActionMode) => void;
   onToggleRoll: () => void;
   disabled?: boolean;
 }
@@ -210,7 +218,7 @@ export function PlayInputControls({
     setInput((current) => appendTranscriptToInput(current, text));
   });
 
-  const currentActionMode = isComposerActionMode(action.type)
+  const currentActionMode = isInputActionMode(action.type)
     ? action.type
     : LogEntryMode.DO;
   const isMac = isMacPlatform();
@@ -220,11 +228,11 @@ export function PlayInputControls({
     [LogEntryMode.SAY]: t`Speak`,
     [LogEntryMode.STORY]: t`Story`,
     [LogEntryMode.DIRECT]: t`Direct`,
-  } satisfies Record<ComposerActionMode, string>;
+  } satisfies Record<InputActionMode, string>;
 
   const composerControlsLocked = speechRecorder.status !== "idle";
   const selectMode = useCallback(
-    (mode: ComposerActionMode) => {
+    (mode: InputActionMode) => {
       setAction({
         type: mode,
         isRolling: mode !== LogEntryMode.STORY && action.isRolling,
@@ -272,7 +280,7 @@ export function PlayInputControls({
         composerControlsLocked && "pointer-events-none opacity-60",
       )}
     >
-      {COMPOSER_ACTION_MODES.map((mode) => {
+      {ACTION_MODES.map((mode) => {
         const active = currentActionMode === mode;
         const Icon = ACTION_MODE_ICONS[mode];
         const label = actionModeTabLabels[mode];

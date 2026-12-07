@@ -13,7 +13,6 @@ import {
 } from "@/services/tale.service";
 import type { LogEntry } from "@/types/log.type";
 import { DEFAULT_WINDOW_SIZE, useTaleStore } from "@/store/useTaleStore";
-import { useComposerDraftStore } from "@/store/useComposerDraftStore";
 import { useLastPlayedStore } from "@/store/useLastPlayedStore";
 import { wakeSyncBackground } from "@/services/sync-wakeup";
 import { showSavedTale } from "@/services/open-tale-sync";
@@ -261,7 +260,6 @@ export function clearDeletedTale(taleId: string) {
   if (lastPlayed.lastPlayedTaleId === taleId) {
     lastPlayed.setLastPlayedTaleId(null);
   }
-  useComposerDraftStore.getState().clearDraft(taleId);
 }
 
 export function useLoadTale() {

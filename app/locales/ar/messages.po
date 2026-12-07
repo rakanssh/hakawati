@@ -28,11 +28,6 @@ msgstr "مساحة التخزين السحابية ممتلئة"
 msgid "Failed to upload tale to cloud"
 msgstr "تعذّر رفع الحكاية إلى السحابة"
 
-#. js-lingui-explicit-id
-#: app/store/useComposerDraftStore.ts:33
-msgid "Draft couldn't be saved to local storage and is only kept in memory."
-msgstr "تعذّر حفظ المسودّة في التخزين المحلي، وستُحفظ في الذاكرة فقط."
-
 #: app/lib/play-utils.ts:18
 msgid "..."
 msgstr "..."

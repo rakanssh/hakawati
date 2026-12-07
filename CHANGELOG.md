@@ -14,7 +14,6 @@ and the app shows it in What's New and Updates.
 ### Added
 
 - Keyboard shortcuts on the play screen: Alt+1–4 (⌥1–4 on macOS) switch turn modes and Alt+D (⌥D on macOS) toggles Roll.
-- Unsent drafts are remembered per tale, including your chosen mode and Roll, so leaving the play screen or switching tales won't lose what you typed.
 
 ## [v1.6.0] - 2026-11-29
 

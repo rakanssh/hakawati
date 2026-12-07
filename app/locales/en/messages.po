@@ -28,11 +28,6 @@ msgstr "Cloud storage is full"
 msgid "Failed to upload tale to cloud"
 msgstr "Failed to upload tale to cloud"
 
-#. js-lingui-explicit-id
-#: app/store/useComposerDraftStore.ts:33
-msgid "Draft couldn't be saved to local storage and is only kept in memory."
-msgstr "Draft couldn't be saved to local storage and is only kept in memory."
-
 #: app/lib/play-utils.ts:18
 msgid "..."
 msgstr "..."
