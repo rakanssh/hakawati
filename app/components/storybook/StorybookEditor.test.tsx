@@ -1,7 +1,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StoryCard } from "@/types/context.type";
+import { StorybookCategory, type StoryCard } from "@/types/context.type";
 import { StorybookEditor } from "./StorybookEditor";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -136,4 +136,64 @@ describe("StorybookEditor triggers", () => {
       );
     },
   );
+});
+
+describe("StorybookEditor active cards", () => {
+  let root: Root;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    (
+      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const card = (id: string, isPinned = false): StoryCard => ({
+    id,
+    title: id,
+    content: `Lore for ${id}.`,
+    triggers: [id.toLowerCase()],
+    category: StorybookCategory.CHARACTER,
+    isPinned,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+
+  it("marks triggered cards from the last turn as active", async () => {
+    await act(async () =>
+      root.render(
+        <StorybookEditor
+          entries={[card("Mira"), card("Tariq"), card("Nadia", true)]}
+          onAdd={vi.fn()}
+          onUpdate={vi.fn()}
+          onRemove={vi.fn()}
+          activeCardIds={new Set(["Mira", "Nadia"])}
+        />,
+      ),
+    );
+
+    const activeTitles = [...container.querySelectorAll("h3")]
+      .filter((title) =>
+        title.closest(".group")?.textContent?.includes("Active"),
+      )
+      .map((title) => title.textContent);
+    expect(activeTitles).toEqual(["Mira"]);
+  });
 });

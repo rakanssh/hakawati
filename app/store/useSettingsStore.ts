@@ -50,6 +50,7 @@ import {
 export type TextDirection = "system" | "ltr" | "rtl";
 
 const SETTINGS_VERSION = 8;
+export const DEFAULT_STORY_CARD_SCAN_DEPTH = 15;
 export type ThinkingVisibility = "all" | "latest" | "none";
 
 export { DEFAULT_TTS_VOICE };
@@ -198,6 +199,7 @@ export interface SettingsStoreType {
   useCustomStoryCardGeneratorPrompt: boolean;
   useCustomStoryMemoryPrompt: boolean;
   storyMemory: boolean;
+  storyCardScanDepth: number | null;
   thinkingVisibility: ThinkingVisibility;
   autoNarrate: boolean;
   highlightLatestSection: boolean;
@@ -257,6 +259,7 @@ export interface SettingsStoreType {
   setCustomStoryMemoryPrompt: (prompt: string) => void;
   setUseCustomStoryMemoryPrompt: (use: boolean) => void;
   setStoryMemory: (enabled: boolean) => void;
+  setStoryCardScanDepth: (depth: number | null) => void;
   setThinkingVisibility: (visibility: ThinkingVisibility) => void;
   setAutoNarrate: (autoNarrate: boolean) => void;
   setHighlightLatestSection: (highlight: boolean) => void;
@@ -304,6 +307,7 @@ export const useSettingsStore = create<SettingsStoreType>()(
       useCustomStoryCardGeneratorPrompt: false,
       useCustomStoryMemoryPrompt: false,
       storyMemory: true,
+      storyCardScanDepth: DEFAULT_STORY_CARD_SCAN_DEPTH,
       thinkingVisibility: "all",
       autoNarrate: false,
       highlightLatestSection: true,
@@ -612,6 +616,11 @@ export const useSettingsStore = create<SettingsStoreType>()(
       setUseCustomStoryMemoryPrompt: (use: boolean) =>
         set({ useCustomStoryMemoryPrompt: use }),
       setStoryMemory: (storyMemory: boolean) => set({ storyMemory }),
+      setStoryCardScanDepth: (depth: number | null) =>
+        set({
+          storyCardScanDepth:
+            depth === null ? null : Math.max(1, Math.round(depth)),
+        }),
       setThinkingVisibility: (visibility: ThinkingVisibility) =>
         set({ thinkingVisibility: visibility }),
       setAutoNarrate: (autoNarrate: boolean) => set({ autoNarrate }),
@@ -673,6 +682,7 @@ export const useSettingsStore = create<SettingsStoreType>()(
           minP: undefined,
           topA: undefined,
           storyMemory: true,
+          storyCardScanDepth: DEFAULT_STORY_CARD_SCAN_DEPTH,
         }),
     }),
     {
