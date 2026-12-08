@@ -24,6 +24,7 @@ import "./App.css";
 import { ThemeProvider } from "./components/theme-provider";
 import { Toaster } from "./components/ui";
 import { AiProviderNotice, Titlebar } from "./components/layout";
+import { ColumnScrollbar } from "./components/layout/column-scrollbar";
 import { StoryPanel } from "./components/play/story-panel/story-panel";
 import { HakawatiFab } from "./components/assistant/hakawati-button";
 import { AppSettingsModal } from "./components/layout/settings/app-settings-modal";
@@ -138,6 +139,9 @@ export default function AppShell() {
             )}
             {dbReady && <Outlet />}
           </div>
+          {dbReady && !isMobilePlatform && !isPlayRoute && (
+            <ColumnScrollbar scroller={scrollerRef} />
+          )}
           {dbReady && <StoryPanel />}
         </div>
         {dbReady && <HakawatiFab scroller={scrollerRef} />}
