@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SPARK_IDEAS_PROMPT } from "@/prompts/system";
 import { ResponseMode } from "@/types/api.type";
-import { LogEntryMode } from "@/types/log.type";
+import { useTaleStore } from "@/store/useTaleStore";
+import { type LogEntry, LogEntryMode, LogEntryRole } from "@/types/log.type";
 import {
   buildSparkRequest,
   generateSparkIdeas,
   parseSparkIdeas,
+  playerStyleSamples,
   SPARK_REQUEST,
 } from "./sparkIdeas";
 
@@ -69,6 +71,43 @@ describe("parseSparkIdeas", () => {
   });
 });
 
+describe("playerStyleSamples", () => {
+  const entry = (
+    id: string,
+    role: LogEntryRole,
+    text: string,
+    mode?: LogEntryMode,
+  ): LogEntry => ({ id, role, mode, text });
+
+  it("keeps the player's last Act and Speak turns in order", () => {
+    const log = [
+      entry("1", LogEntryRole.PLAYER, "i look around", LogEntryMode.DO),
+      entry("2", LogEntryRole.PLAYER, "hello??", LogEntryMode.SAY),
+      entry("3", LogEntryRole.GM, "Nobody answers."),
+      entry("4", LogEntryRole.PLAYER, "The fog lifts.", LogEntryMode.STORY),
+      entry("5", LogEntryRole.PLAYER, "Be darker", LogEntryMode.DIRECT),
+      entry("6", LogEntryRole.PLAYER, "  ", LogEntryMode.DO),
+      entry("7", LogEntryRole.PLAYER, "i  check\nthe door", LogEntryMode.DO),
+      entry("8", LogEntryRole.PLAYER, "anyone home", LogEntryMode.SAY),
+      entry("9", LogEntryRole.PLAYER, "i knock", LogEntryMode.DO),
+    ];
+
+    expect(playerStyleSamples(log)).toEqual([
+      { mode: LogEntryMode.SAY, text: "hello??" },
+      { mode: LogEntryMode.DO, text: "i check the door" },
+      { mode: LogEntryMode.SAY, text: "anyone home" },
+      { mode: LogEntryMode.DO, text: "i knock" },
+    ]);
+  });
+
+  it("shortens very long turns", () => {
+    const [sample] = playerStyleSamples([
+      entry("1", LogEntryRole.PLAYER, "a".repeat(500), LogEntryMode.DO),
+    ]);
+    expect(sample.text).toBe(`${"a".repeat(400)}…`);
+  });
+});
+
 describe("buildSparkRequest", () => {
   it("lists earlier ideas to avoid", () => {
     expect(buildSparkRequest([])).toBe(SPARK_REQUEST);
@@ -79,6 +118,20 @@ describe("buildSparkRequest", () => {
       ]),
     ).toBe(
       `${SPARK_REQUEST}\n\nSuggest different ones from these earlier ideas:\n- Run\n- Hello`,
+    );
+  });
+
+  it("shows the player's recent turns before earlier ideas", () => {
+    expect(
+      buildSparkRequest(
+        [{ mode: LogEntryMode.DO, text: "Run" }],
+        [
+          { mode: LogEntryMode.DO, text: "i knock" },
+          { mode: LogEntryMode.SAY, text: "anyone home" },
+        ],
+      ),
+    ).toBe(
+      `${SPARK_REQUEST}\n\nThe player's recent turns, written their way:\n- act: i knock\n- speak: anyone home\n\nSuggest different ones from these earlier ideas:\n- Run`,
     );
   });
 });
@@ -98,9 +151,19 @@ describe("generateSparkIdeas", () => {
     });
   });
 
-  it("asks the Utility model with a small story context", async () => {
+  it("asks the Utility model with a small story context and the player's turns", async () => {
     sendRoleChatMock.mockResolvedValue({
       content: '{"ideas":[{"mode":"act","text":"Wave"}]}',
+    });
+    useTaleStore.setState({
+      log: [
+        {
+          id: "1",
+          role: LogEntryRole.PLAYER,
+          mode: LogEntryMode.DO,
+          text: "i knock twice",
+        },
+      ],
     });
     const signal = new AbortController().signal;
 
@@ -108,14 +171,16 @@ describe("generateSparkIdeas", () => {
       [{ mode: LogEntryMode.DO, text: "Run" }],
       signal,
     );
+    useTaleStore.setState(useTaleStore.getInitialState());
 
     expect(ideas).toEqual([{ mode: LogEntryMode.DO, text: "Wave" }]);
     expect(buildContextMock).toHaveBeenCalledWith(
       expect.objectContaining({
         systemPrompt: SPARK_IDEAS_PROMPT,
-        userMessage: buildSparkRequest([
-          { mode: LogEntryMode.DO, text: "Run" },
-        ]),
+        userMessage: buildSparkRequest(
+          [{ mode: LogEntryMode.DO, text: "Run" }],
+          [{ mode: LogEntryMode.DO, text: "i knock twice" }],
+        ),
         maxPromptTokens: 6000,
         includeAuthorNote: false,
       }),

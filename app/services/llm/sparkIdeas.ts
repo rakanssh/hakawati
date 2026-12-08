@@ -2,7 +2,8 @@ import { z } from "zod";
 import { SPARK_IDEAS_PROMPT } from "@/prompts/system";
 import { resolveModelRole, sendRoleChat } from "@/services/llm";
 import { ResponseMode } from "@/types/api.type";
-import { LogEntryMode } from "@/types/log.type";
+import { useTaleStore } from "@/store/useTaleStore";
+import { type LogEntry, LogEntryMode, LogEntryRole } from "@/types/log.type";
 import { buildContext } from "./contextBuilder";
 import { stripOuterQuotes } from "./contextAssembly";
 import type { ChatRequest } from "./schema";
@@ -13,6 +14,8 @@ export const SPARK_REQUEST = `Suggest ${SPARK_IDEA_COUNT} next moves for the pla
 // Reasoning models share this budget between thinking and the JSON output.
 const MAX_COMPLETION_TOKENS = 4000;
 const MAX_PROMPT_TOKENS = 6000;
+const STYLE_SAMPLE_COUNT = 4;
+const STYLE_SAMPLE_MAX_CHARS = 400;
 
 export type SparkIdeaMode = LogEntryMode.DO | LogEntryMode.SAY;
 
@@ -32,10 +35,50 @@ const SparkResponseSchema = z.object({
   ideas: z.array(z.object({ mode: z.string(), text: z.string() })),
 });
 
-export function buildSparkRequest(previous: readonly SparkIdea[]): string {
-  if (!previous.length) return SPARK_REQUEST;
-  const avoid = previous.map((idea) => `- ${idea.text}`).join("\n");
-  return `${SPARK_REQUEST}\n\nSuggest different ones from these earlier ideas:\n${avoid}`;
+const MODE_NAMES: Record<SparkIdeaMode, string> = {
+  [LogEntryMode.DO]: "act",
+  [LogEntryMode.SAY]: "speak",
+};
+
+export function playerStyleSamples(log: readonly LogEntry[]): SparkIdea[] {
+  const samples: SparkIdea[] = [];
+  for (
+    let index = log.length - 1;
+    index >= 0 && samples.length < STYLE_SAMPLE_COUNT;
+    index--
+  ) {
+    const { role, mode, text } = log[index];
+    if (role !== LogEntryRole.PLAYER) continue;
+    if (mode !== LogEntryMode.DO && mode !== LogEntryMode.SAY) continue;
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) continue;
+    samples.unshift({
+      mode,
+      text:
+        clean.length > STYLE_SAMPLE_MAX_CHARS
+          ? `${clean.slice(0, STYLE_SAMPLE_MAX_CHARS)}…`
+          : clean,
+    });
+  }
+  return samples;
+}
+
+export function buildSparkRequest(
+  previous: readonly SparkIdea[],
+  samples: readonly SparkIdea[] = [],
+): string {
+  const parts = [SPARK_REQUEST];
+  if (samples.length) {
+    const turns = samples
+      .map((sample) => `- ${MODE_NAMES[sample.mode]}: ${sample.text}`)
+      .join("\n");
+    parts.push(`The player's recent turns, written their way:\n${turns}`);
+  }
+  if (previous.length) {
+    const avoid = previous.map((idea) => `- ${idea.text}`).join("\n");
+    parts.push(`Suggest different ones from these earlier ideas:\n${avoid}`);
+  }
+  return parts.join("\n\n");
 }
 
 export function parseSparkIdeas(content: string): SparkIdea[] {
@@ -64,7 +107,10 @@ export async function generateSparkIdeas(
   const context = await buildContext({
     model,
     systemPrompt: SPARK_IDEAS_PROMPT,
-    userMessage: buildSparkRequest(previous),
+    userMessage: buildSparkRequest(
+      previous,
+      playerStyleSamples(useTaleStore.getState().log),
+    ),
     maxCompletionTokens: MAX_COMPLETION_TOKENS,
     maxPromptTokens: MAX_PROMPT_TOKENS,
     includeAuthorNote: false,

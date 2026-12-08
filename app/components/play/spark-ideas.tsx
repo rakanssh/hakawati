@@ -144,7 +144,7 @@ export function SparkIdeaList({ spark, isMobilePlatform }: SparkIdeaListProps) {
                   )}
                 >
                   <Icon className={cn("size-4 shrink-0", color)} />
-                  <span className="line-clamp-2 min-w-0">{idea.text}</span>
+                  <span className="line-clamp-3 min-w-0">{idea.text}</span>
                 </button>
               );
             })}

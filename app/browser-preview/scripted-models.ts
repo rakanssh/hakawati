@@ -162,14 +162,20 @@ function storyMemorySummary(request: ChatRequest): Response {
 const SPARK_MARKER = "next moves for the player character";
 const SPARK_IDEAS = [
   [
-    { mode: "act", text: "Pick up the folded note" },
-    { mode: "speak", text: "Who's out there?" },
-    { mode: "act", text: "Blow out the lantern and wait" },
+    { mode: "act", text: "Unfold the note and read it by the lantern light." },
+    { mode: "speak", text: "Who's out there? I can hear you breathing." },
+    {
+      mode: "act",
+      text: "Blow out the lantern and wait by the door in the dark.",
+    },
   ],
   [
-    { mode: "act", text: "Follow the footsteps into the dark" },
-    { mode: "speak", text: "I know you're listening. Come in." },
-    { mode: "act", text: "Slip the note under the door again" },
+    {
+      mode: "act",
+      text: "Follow the footsteps down the hall, one hand on the wall.",
+    },
+    { mode: "speak", text: "I know you're listening. Come in, I won't bite." },
+    { mode: "act", text: "Slip the note back under the door and step away." },
   ],
 ];
 
