@@ -111,7 +111,7 @@ interface DeleteTarget {
 const PERSONAL_PROFILE_ID = "personal";
 const PERSONAL_SYNC_ENABLED = false;
 const PROFILE_UPDATE_TIMEOUT_MS = 15_000;
-const HOSTED_DEVICE_LIMIT = 3;
+const LEGACY_HOSTED_DEVICE_LIMIT = 3;
 
 function avatarInitial(label: string) {
   return (label.trim()[0] ?? "?").toUpperCase();
@@ -320,6 +320,9 @@ export default function SettingsCloudSync() {
     hasUsableToken &&
     hostedProfile.baseUrl.length > 0 &&
     Boolean(accountLabel);
+  const hostedDeviceLimit =
+    accountUsage?.devices?.limit ??
+    (accountUsage || usageError ? LEGACY_HOSTED_DEVICE_LIMIT : null);
   const currentDeviceRegistered = hostedDevices.some(
     (device) => device.id === hostedProfile.deviceId,
   );
@@ -401,7 +404,7 @@ export default function SettingsCloudSync() {
   }, [refreshUndecidedTales]);
 
   const refreshHostedUsage = useCallback(async () => {
-    if (!showHostedUsage) {
+    if (!showHostedUsage && !showHostedDevices) {
       setAccountUsage(null);
       setUsageError(null);
       return;
@@ -419,7 +422,7 @@ export default function SettingsCloudSync() {
     } catch (error) {
       setUsageError(error);
     }
-  }, [accessToken, hostedProfile, showHostedUsage]);
+  }, [accessToken, hostedProfile, showHostedUsage, showHostedDevices]);
 
   useEffect(() => {
     void refreshHostedUsage();
@@ -947,6 +950,7 @@ export default function SettingsCloudSync() {
     content = (
       <Devices
         devices={hostedDevices}
+        limit={hostedDeviceLimit}
         loading={devicesLoading}
         unavailable={Boolean(devicesError)}
         currentId={hostedProfile.deviceId}
@@ -1187,11 +1191,12 @@ export default function SettingsCloudSync() {
               <LinkRow
                 title={<Trans>Devices</Trans>}
                 trailing={
-                  devicesLoading && hostedDevices.length === 0 ? null : (
+                  (devicesLoading && hostedDevices.length === 0) ||
+                  hostedDeviceLimit === null ? null : (
                     <RowValue>
                       <UsageCount
                         used={hostedDevices.length}
-                        limit={HOSTED_DEVICE_LIMIT}
+                        limit={hostedDeviceLimit}
                       />
                     </RowValue>
                   )
@@ -1591,6 +1596,7 @@ function CloudTales({
 
 function Devices({
   devices,
+  limit,
   loading,
   unavailable,
   currentId,
@@ -1599,6 +1605,7 @@ function Devices({
   onUnregister,
 }: {
   devices: SyncDevice[];
+  limit: number | null;
   loading: boolean;
   unavailable: boolean;
   currentId: string | null | undefined;
@@ -1610,20 +1617,24 @@ function Devices({
   const count = devices.length;
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2 rounded-xs border border-border/70 bg-background/60 p-3.5">
-        <UsageBar
-          label={<Trans>Devices</Trans>}
-          used={count}
-          limit={HOSTED_DEVICE_LIMIT}
-          percent={usagePercent(count, HOSTED_DEVICE_LIMIT)}
-          ariaLabel={t`Device usage`}
-        />
-        {!loading && !currentRegistered ? (
-          <p className="text-sm text-muted-foreground">
-            <Trans>This device is not registered.</Trans>
-          </p>
-        ) : null}
-      </div>
+      {limit !== null || (!loading && !currentRegistered) ? (
+        <div className="flex flex-col gap-2 rounded-xs border border-border/70 bg-background/60 p-3.5">
+          {limit !== null ? (
+            <UsageBar
+              label={<Trans>Devices</Trans>}
+              used={count}
+              limit={limit}
+              percent={usagePercent(count, limit)}
+              ariaLabel={t`Device usage`}
+            />
+          ) : null}
+          {!loading && !currentRegistered ? (
+            <p className="text-sm text-muted-foreground">
+              <Trans>This device is not registered.</Trans>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-col gap-2">
         <SetupList>
           {devices.map((device) => {

@@ -189,6 +189,10 @@ export type HostedAccountUsage = {
     usedBytes: number;
     limitBytes: number;
   };
+  devices?: {
+    used: number;
+    limit: number;
+  };
 };
 
 export type SyncDevice = {
