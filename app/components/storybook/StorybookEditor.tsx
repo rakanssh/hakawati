@@ -74,6 +74,7 @@ export function StorybookEditor({
   const [selectedCategory, setSelectedCategory] =
     React.useState<StorybookCategory | null>(null);
   const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [titlePrefilled, setTitlePrefilled] = React.useState(false);
   const [editingEntry, setEditingEntry] = React.useState<StoryCard | null>(
     null,
   );
@@ -99,6 +100,7 @@ export function StorybookEditor({
       category: StorybookCategory.UNCATEGORIZED,
       isPinned: false,
     });
+    setTitlePrefilled(true);
     setDialogOpen(true);
     onNewCardOpen?.();
   }, [newCardTitle, onNewCardOpen]);
@@ -143,6 +145,7 @@ export function StorybookEditor({
         isPinned: false,
       });
     }
+    setTitlePrefilled(false);
     setDialogOpen(true);
   };
 
@@ -294,7 +297,13 @@ export function StorybookEditor({
 
       {/* Add/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent
+          className="max-w-2xl max-h-[90vh] overflow-y-auto"
+          // A prefilled title needs no typing; skip the phone keyboard.
+          onOpenAutoFocus={
+            titlePrefilled ? (event) => event.preventDefault() : undefined
+          }
+        >
           <DialogHeader>
             <DialogTitle>
               {editingEntry ? (

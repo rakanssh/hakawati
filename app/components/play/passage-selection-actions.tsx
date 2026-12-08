@@ -26,7 +26,7 @@ import { useStoryPanelStore } from "@/store/useStoryPanelStore";
 const MARGIN = 8;
 const GAP = 8;
 // Room under the selection for the phone's selection handles.
-const HANDLE_ROOM = 28;
+const HANDLE_ROOM = 36;
 const SETTLE_MS = 150;
 
 export function PassageSelectionActions({
