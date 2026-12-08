@@ -231,6 +231,21 @@ async function flush() {
   });
 }
 
+function devicesButton() {
+  const button = [...document.body.querySelectorAll("button")].find((element) =>
+    element.textContent?.startsWith("Devices"),
+  );
+  if (!button) throw new Error("Devices did not render");
+  return button;
+}
+
+async function openDevices() {
+  act(() => {
+    devicesButton().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await flush();
+}
+
 function device(id: string, name = "Laptop") {
   return {
     id,
@@ -411,14 +426,7 @@ describe("SettingsCloudSync storage usage", () => {
     const view = render();
     await flush();
 
-    const manage = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.startsWith("Devices"),
-    );
-    if (!manage) throw new Error("Devices did not render");
-    act(() => {
-      manage.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
+    await openDevices();
 
     expect(document.body.textContent).toContain("2 of 3");
     expect(document.body.textContent).toContain("Laptop");
@@ -441,15 +449,8 @@ describe("SettingsCloudSync storage usage", () => {
     const view = render();
     await flush();
 
-    const manage = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.startsWith("Devices"),
-    );
-    if (!manage) throw new Error("Devices did not render");
-    expect(manage.textContent).toContain("2 of 5");
-    act(() => {
-      manage.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
+    expect(devicesButton().textContent).toContain("2 of 5");
+    await openDevices();
 
     expect(document.body.textContent).toContain("2 of 5");
 
@@ -463,11 +464,34 @@ describe("SettingsCloudSync storage usage", () => {
     const view = render();
     await flush();
 
-    const manage = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.startsWith("Devices"),
+    expect(devicesButton().textContent).not.toContain(" of ");
+
+    view.cleanup();
+  });
+
+  it("counts against three devices when the server doesn't report a limit", async () => {
+    syncServiceMocks.fetchHostedAccountUsage.mockResolvedValue({
+      storage: { usedBytes: 0, limitBytes: 30 * 1024 * 1024 },
+    });
+    const view = render();
+    await flush();
+
+    expect(devicesButton().textContent).toContain("2 of 3");
+
+    view.cleanup();
+  });
+
+  it("shows no device limit while account usage is unavailable", async () => {
+    syncServiceMocks.fetchHostedAccountUsage.mockRejectedValue(
+      new Error("offline"),
     );
-    if (!manage) throw new Error("Devices did not render");
-    expect(manage.textContent).not.toContain(" of ");
+    const view = render();
+    await flush();
+
+    expect(devicesButton().textContent).not.toContain(" of ");
+    await openDevices();
+    expect(document.body.textContent).toContain("Laptop");
+    expect(document.body.textContent).not.toContain(" of ");
 
     view.cleanup();
   });
@@ -485,11 +509,7 @@ describe("SettingsCloudSync storage usage", () => {
     await flush();
 
     expect(syncServiceMocks.fetchHostedAccountUsage).toHaveBeenCalled();
-    const manage = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.startsWith("Devices"),
-    );
-    if (!manage) throw new Error("Devices did not render");
-    expect(manage.textContent).toContain("2 of 5");
+    expect(devicesButton().textContent).toContain("2 of 5");
 
     view.cleanup();
   });
@@ -504,14 +524,7 @@ describe("SettingsCloudSync storage usage", () => {
     const view = render();
     await flush();
 
-    const manage = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.startsWith("Devices"),
-    );
-    if (!manage) throw new Error("Devices did not render");
-    act(() => {
-      manage.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
+    await openDevices();
 
     const unregister = [...document.body.querySelectorAll("button")].find(
       (button) => button.textContent?.includes("Unregister"),
@@ -550,14 +563,7 @@ describe("SettingsCloudSync storage usage", () => {
     const view = render();
     await flush();
 
-    const manage = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.startsWith("Devices"),
-    );
-    if (!manage) throw new Error("Devices did not render");
-    act(() => {
-      manage.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
+    await openDevices();
 
     const unregister = [...document.body.querySelectorAll("button")].find(
       (button) => button.textContent?.includes("Unregister"),
@@ -609,14 +615,7 @@ describe("SettingsCloudSync storage usage", () => {
     const view = render();
     await flush();
 
-    const manage = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.startsWith("Devices"),
-    );
-    if (!manage) throw new Error("Devices did not render");
-    act(() => {
-      manage.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await flush();
+    await openDevices();
 
     const unregister = [...document.body.querySelectorAll("button")].find(
       (button) => button.textContent?.includes("Unregister"),

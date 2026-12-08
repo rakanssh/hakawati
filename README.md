@@ -30,7 +30,7 @@ account for free end-to-end encrypted tale sync between devices.
 
 ### Story Teller
 
-Classic mode where   the AI narrator makes up the story as you play.
+Classic mode where the AI narrator makes up the story as you play.
 
 ![Story Teller mode showing a tale and the player input](./.github/assets/story-teller.webp)
 
@@ -50,9 +50,8 @@ models handle it much better than others.
    a provider. Enter an API key if it asks for one. For a model on your own
    computer, pick **Local**. Hakawati looks for a running server, or you can
    enter its address.
-2. Choose a **Narrator** model. The **Helper**, which writes generated
-   scenarios, story cards, and summaries, uses the Narrator's model unless you
-   pick another.
+3. Choose a **Narrator** model. The **Helper**, which writes story cards,
+   summaries, and Ideas, uses the Narrator's model unless you pick another.
 4. Press **Quickstart** on Home to have a tale made for you, or open a scenario
    and press **Start Tale**.
 
@@ -73,7 +72,7 @@ settings are under **Appearance**.
 
 ## Tales and scenarios
 
-A tale is a game in progress. A scenario is a starting point you can reuse 
+A tale is a game in progress. A scenario is a starting point you can reuse
 for as many tales as you like. You can publish scenarios for other players to use!
 
 ### Editing a scenario
@@ -96,8 +95,8 @@ description, and cover, then publishes the whole draft with the tags you pick.
 Edits after that stay in the draft until you publish again. Hakawati shrinks
 covers before uploading them.
 
-While you play, the story panel on the right has tabs for **Hakawati**, the 
-tale's **Story** and **Cards**, the **Character** in Game Master mode, the 
+While you play, the story panel on the right has tabs for **Hakawati**, the
+tale's **Story** and **Cards**, the **Character** in Game Master mode, the
 **AI** model, and **Display** settings.
 
 ### Scenario questions
@@ -116,7 +115,7 @@ twice is only asked once, with answers reused. See [Scenario questions](SCENARIO
 
 The app has a built-in assistant, also called Hakawati, that can do most things
 in the app for you. Open it with the Hakawati button or **Ctrl+K** (**⌘K** on
-macOS) and ask in plain words. 
+macOS) and ask in plain words.
 
 It'll use tool-calling to read your scenarios, tales, edit them, make story cards,
 and do pretty much anything other than playing the game.
@@ -166,6 +165,7 @@ VITE_HAKAWATI_SYNC_SERVER_URL=https://api.hakawati.net
 ```sh
 npm run tauri -- build --config src-tauri/tauri.test.conf.json -- --locked
 ```
+
 ### Browser preview
 
 ```sh

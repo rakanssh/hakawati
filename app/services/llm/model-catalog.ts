@@ -101,7 +101,6 @@ export function modelListPath(baseUrl: string, role?: ModelRole): string {
   }
 }
 
-/** The entries of a models list, in the envelopes compatible providers use. */
 export function readModelList(json: unknown): Entry[] {
   const body = asRecord(json);
   const list: unknown[] = Array.isArray(json)

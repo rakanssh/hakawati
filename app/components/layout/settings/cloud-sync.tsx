@@ -320,9 +320,9 @@ export default function SettingsCloudSync() {
     hasUsableToken &&
     hostedProfile.baseUrl.length > 0 &&
     Boolean(accountLabel);
-  const hostedDeviceLimit =
-    accountUsage?.devices?.limit ??
-    (accountUsage || usageError ? LEGACY_HOSTED_DEVICE_LIMIT : null);
+  const hostedDeviceLimit = accountUsage
+    ? (accountUsage.devices?.limit ?? LEGACY_HOSTED_DEVICE_LIMIT)
+    : null;
   const currentDeviceRegistered = hostedDevices.some(
     (device) => device.id === hostedProfile.deviceId,
   );

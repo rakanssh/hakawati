@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -9,6 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { isTextEntry, RADIX_LAYER_SELECTOR } from "@/lib/keyboard";
 import { clearPassageHighlight } from "@/lib/reveal-passage";
 import { cn } from "@/lib/utils";
 import {
@@ -22,13 +23,6 @@ import { useTaleStore } from "@/store/useTaleStore";
 
 const MIN_QUERY_LENGTH = 2;
 const SEARCH_DELAY_MS = 200;
-const OPEN_LAYER_SELECTOR = [
-  '[role="dialog"][data-state="open"]',
-  '[role="alertdialog"][data-state="open"]',
-  "[data-radix-popper-content-wrapper]",
-].join(", ");
-const EDITABLE_SELECTOR =
-  "input, textarea, select, [contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']";
 
 const otherDialogOpen = () =>
   [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some(
@@ -61,9 +55,10 @@ export function TaleSearchBar() {
   useTaleSearchShortcut();
 
   useEffect(() => {
-    useTaleSearchStore.getState().close();
+    const { close } = useTaleSearchStore.getState();
+    close();
+    return close;
   }, [taleId]);
-  useEffect(() => () => useTaleSearchStore.getState().close(), []);
 
   return open ? <TaleSearchPanel /> : null;
 }
@@ -74,7 +69,7 @@ function TaleSearchPanel() {
   const focusRequest = useTaleSearchStore((state) => state.focusRequest);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const requestRef = useRef(0);
+  const jumpRef = useRef<AbortController>(null);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{
     phrase: string;
@@ -91,16 +86,29 @@ function TaleSearchPanel() {
     inputRef.current?.select();
   }, [focusRequest]);
 
-  useEffect(() => clearPassageHighlight, []);
-
-  useEffect(() => {
-    const phrase = query.trim();
-    const request = ++requestRef.current;
-    if (phrase.length < MIN_QUERY_LENGTH) {
-      setResult(null);
+  const jumpTo = useCallback((match?: TaleSearchMatch, phrase?: string) => {
+    jumpRef.current?.abort();
+    if (!match) {
       clearPassageHighlight();
       return;
     }
+    jumpRef.current = new AbortController();
+    void goToLogEntry(match, {
+      highlight: phrase,
+      signal: jumpRef.current.signal,
+    });
+  }, []);
+
+  useEffect(() => () => jumpTo(), [jumpTo]);
+
+  useEffect(() => {
+    const phrase = query.trim();
+    if (phrase.length < MIN_QUERY_LENGTH) {
+      setResult(null);
+      jumpTo();
+      return;
+    }
+    let active = true;
     const timer = window.setTimeout(() => {
       searchTale(phrase)
         .catch((error: unknown) => {
@@ -108,15 +116,17 @@ function TaleSearchPanel() {
           return [];
         })
         .then((matches) => {
-          if (request !== requestRef.current) return;
+          if (!active) return;
           setResult({ phrase, matches });
           setCurrent(0);
-          if (matches[0]) void goToLogEntry(matches[0], { highlight: phrase });
-          else clearPassageHighlight();
+          jumpTo(matches[0], phrase);
         });
     }, SEARCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [query]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, jumpTo]);
 
   const close = () => {
     const hadFocus = panelRef.current?.contains(document.activeElement);
@@ -132,11 +142,14 @@ function TaleSearchPanel() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector(OPEN_LAYER_SELECTOR))
+      if (
+        event.key !== "Escape" ||
+        document.querySelector(RADIX_LAYER_SELECTOR)
+      )
         return;
       const target = event.target instanceof Element ? event.target : null;
       const inPanel = target && panelRef.current?.contains(target);
-      if (!inPanel && target?.closest(EDITABLE_SELECTOR)) return;
+      if (!inPanel && isTextEntry(target)) return;
       event.preventDefault();
       closeRef.current();
     };
@@ -149,7 +162,7 @@ function TaleSearchPanel() {
     if (!result || count === 0) return;
     const next = (current + delta + count) % count;
     setCurrent(next);
-    void goToLogEntry(result.matches[next], { highlight: result.phrase });
+    jumpTo(result.matches[next], result.phrase);
   };
 
   const status = !result

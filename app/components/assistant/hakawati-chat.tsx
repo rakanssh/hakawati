@@ -51,7 +51,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { NEW_SCENARIO_PATH } from "@/hooks/useGenerateScenario";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { clearDeletedTale, useLoadTale } from "@/hooks/useGameSaves";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
@@ -62,6 +61,7 @@ import {
   type TimelinePart,
 } from "@/lib/assistant-timeline";
 import { chatImageFromFile, MAX_CHAT_IMAGES } from "@/lib/chat-image";
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
 import { appendTranscriptToInput } from "@/lib/speech-recording";
 import { cn } from "@/lib/utils";
 import {

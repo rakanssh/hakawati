@@ -1,12 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
 import {
   startNewAssistantChat,
   syncAssistantScope,
 } from "@/services/assistant/session";
 import { useAssistantStore } from "@/store/useAssistantStore";
 import { useStoryPanelStore } from "@/store/useStoryPanelStore";
-
-export const NEW_SCENARIO_PATH = "/scenarios/new";
 
 export function useGenerateScenario() {
   const navigate = useNavigate();

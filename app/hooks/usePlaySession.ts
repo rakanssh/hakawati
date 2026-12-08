@@ -40,10 +40,6 @@ import { ensureLogEntriesLoaded } from "@/services/tale-log";
 
 const BEGIN_STORY_PROMPT = "Begin the story.";
 
-interface UsePlaySessionOptions {
-  onSaveComplete?: () => void;
-}
-
 interface UsePlaySessionReturn {
   input: string;
   setInput: Dispatch<SetStateAction<string>>;
@@ -361,8 +357,7 @@ async function persistGeneratedResponse({
   if (
     (persistence.type === "retry-entry" || persistence.type === "retry-turn") &&
     persistence.preserveOnEmptyError &&
-    !hasVisibleGeneratedText(finalGmEntry) &&
-    (sendError !== undefined || finalGmEntry?.error !== undefined)
+    !hasVisibleGeneratedText(finalGmEntry)
   ) {
     actions.removeGeneratedPlaceholder();
     const restoredEntry =
@@ -424,11 +419,7 @@ async function persistGeneratedResponse({
   return "saved";
 }
 
-export function usePlaySession(
-  options: UsePlaySessionOptions = {},
-): UsePlaySessionReturn {
-  const { onSaveComplete } = options;
-
+export function usePlaySession(): UsePlaySessionReturn {
   const [input, setInput] = useState("");
   const [action, setAction] = useState<Action>({
     type: LogEntryMode.DO,
@@ -609,10 +600,9 @@ export function usePlaySession(
           });
         };
 
-        const trimmedSteer = options.steerNote?.trim();
         try {
-          const payload = trimmedSteer
-            ? { text: payloadText, mode, steerNote: trimmedSteer }
+          const payload = options.steerNote
+            ? { text: payloadText, mode, steerNote: options.steerNote }
             : { text: payloadText, mode };
           const sendResult = await send(payload, {
             onStoryStream: (storyChunk) => {
@@ -721,8 +711,11 @@ export function usePlaySession(
                 taleId,
                 takes: nextTakes,
                 activeIndex: nextTakes.length - 1,
-                notes: trimmedSteer
-                  ? { ...options.retryTakes.notes, [take.id]: trimmedSteer }
+                notes: options.steerNote
+                  ? {
+                      ...options.retryTakes.notes,
+                      [take.id]: options.steerNote,
+                    }
                   : options.retryTakes.notes,
               });
             } else {
@@ -734,7 +727,6 @@ export function usePlaySession(
             !sendError &&
             finalGmEntry !== null &&
             finalGmEntry.error === undefined;
-          onSaveComplete?.();
         } catch (error) {
           if (options.retryTakes && isCurrentSession()) {
             usePassageTakesStore.getState().clearTakes();
@@ -749,9 +741,6 @@ export function usePlaySession(
           if (isEmptyAbort) return null;
         }
 
-        if (sendError && !isAbortError(sendError)) {
-          return finalGmEntry;
-        }
         return finalGmEntry;
       } finally {
         endNarration();
@@ -772,7 +761,6 @@ export function usePlaySession(
       removeTrailingEntries,
       taleId,
       send,
-      onSaveComplete,
     ],
   );
 
@@ -977,10 +965,6 @@ export function usePlaySession(
         return;
       }
 
-      const normalizedSteer =
-        typeof steerNote === "string"
-          ? steerNote.trim() || undefined
-          : undefined;
       const sessionRevision = sessionRevisionRef.current;
       const runRetry = () => {
         if (
@@ -1000,7 +984,7 @@ export function usePlaySession(
             continueChain: false,
             persistence: { type: "continuation" },
             sessionRevision,
-            steerNote: normalizedSteer,
+            steerNote,
           });
           return;
         }
@@ -1014,7 +998,7 @@ export function usePlaySession(
             {
               persistence: { type: "continuation" },
               sessionRevision,
-              steerNote: normalizedSteer,
+              steerNote,
             },
           );
           return;
@@ -1024,7 +1008,7 @@ export function usePlaySession(
             continueChain: true,
             persistence: { type: "continuation" },
             sessionRevision,
-            steerNote: normalizedSteer,
+            steerNote,
           });
           return;
         }
@@ -1066,7 +1050,7 @@ export function usePlaySession(
               preserveOnEmptyError,
             },
             sessionRevision,
-            steerNote: normalizedSteer,
+            steerNote,
             retryTakes,
           });
           return;
@@ -1087,7 +1071,7 @@ export function usePlaySession(
                 preserveOnEmptyError,
               },
               sessionRevision,
-              steerNote: normalizedSteer,
+              steerNote,
               retryTakes,
             },
           );
@@ -1100,10 +1084,10 @@ export function usePlaySession(
             persistence: {
               type: "retry-entry",
               previousEntry: lastEntry,
-              preserveOnEmptyError: true,
+              preserveOnEmptyError,
             },
             sessionRevision,
-            steerNote: normalizedSteer,
+            steerNote,
             retryTakes,
           });
           return;
@@ -1116,7 +1100,7 @@ export function usePlaySession(
             preserveOnEmptyError,
           },
           sessionRevision,
-          steerNote: normalizedSteer,
+          steerNote,
           retryTakes,
         });
       };
@@ -1208,7 +1192,6 @@ export function usePlaySession(
             });
           }
         }
-        onSaveComplete?.();
       } catch (error) {
         console.error("Failed to switch passage take:", error);
         if (
@@ -1240,15 +1223,7 @@ export function usePlaySession(
         swappingTakeRef.current = false;
       }
     },
-    [
-      loading,
-      saving,
-      taleId,
-      removeLastLogEntry,
-      restoreLogEntry,
-      retryEntry,
-      onSaveComplete,
-    ],
+    [loading, saving, taleId, removeLastLogEntry, restoreLogEntry, retryEntry],
   );
 
   const handleUndo = useCallback(() => {

@@ -25,6 +25,7 @@ import {
   useLogControlShortcuts,
 } from "@/components/play/log";
 import { getPlaceholderMessage, type Action } from "@/lib/play-utils";
+import { isDialogOpen, isTextEntry, keepFocus } from "@/lib/keyboard";
 import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -78,11 +79,6 @@ const ACTION_MODES = [
 
 type InputActionMode = (typeof ACTION_MODES)[number];
 
-/** Switching mode or rolling leaves focus in the input, so a phone's keyboard stays open. */
-function keepTypingFocus(event: React.MouseEvent) {
-  event.preventDefault();
-}
-
 const ACTION_MODE_ICONS = {
   [LogEntryMode.DO]: HandIcon,
   [LogEntryMode.SAY]: SpeechIcon,
@@ -124,64 +120,51 @@ function getModeForShortcutCode(code: string): InputActionMode | null {
   }
 }
 
-function formatAltShortcut(key: string, isMac: boolean): string {
-  return isMac ? `⌥${key}` : `Alt+${key}`;
+// Option types characters on Mac keyboards (⌥3 is "#" on a UK layout), so Macs use Control.
+function formatShortcut(key: string, isMac: boolean): string {
+  return isMac ? `⌃${key}` : `Alt+${key}`;
 }
 
-function isEditableOutsideComposer(target: EventTarget | null): boolean {
-  const element =
-    target instanceof HTMLElement
-      ? target
-      : document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-  if (!element) return false;
-  if (element.hasAttribute("data-composer-input")) return false;
-  return (
-    element.tagName === "INPUT" ||
-    element.tagName === "TEXTAREA" ||
-    element.tagName === "SELECT" ||
-    element.isContentEditable ||
-    Boolean(
-      element.closest(
-        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
-      ),
-    )
-  );
+function ariaShortcut(key: string, isMac: boolean): string {
+  return isMac ? `Control+${key}` : `Alt+${key}`;
+}
+
+function isTextEntryOutsideComposer(target: EventTarget | null): boolean {
+  const element = target instanceof Element ? target : document.activeElement;
+  return isTextEntry(element) && !element?.hasAttribute("data-composer-input");
 }
 
 interface ComposerShortcutProps {
   onSelectMode: (mode: InputActionMode) => void;
   onToggleRoll: () => void;
+  isMac: boolean;
   disabled?: boolean;
 }
 
 function useComposerShortcuts({
   onSelectMode,
   onToggleRoll,
+  isMac,
   disabled = false,
 }: ComposerShortcutProps) {
   useEffect(() => {
     if (disabled) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      const modifier = isMac
+        ? event.ctrlKey && !event.altKey
+        : event.altKey && !event.ctrlKey;
       if (
         event.defaultPrevented ||
-        !event.altKey ||
-        event.ctrlKey ||
+        !modifier ||
         event.metaKey ||
         event.shiftKey ||
-        event.isComposing
+        event.isComposing ||
+        isDialogOpen() ||
+        isTextEntryOutsideComposer(event.target)
       ) {
         return;
       }
-
-      const hasOpenDialog = document.querySelector(
-        '[role="dialog"], [role="alertdialog"], [aria-modal="true"]',
-      );
-      if (hasOpenDialog) return;
-
-      if (isEditableOutsideComposer(event.target)) return;
 
       const nextMode = getModeForShortcutCode(event.code);
       if (nextMode) {
@@ -198,7 +181,7 @@ function useComposerShortcuts({
 
     globalThis.addEventListener("keydown", handleKeyDown);
     return () => globalThis.removeEventListener("keydown", handleKeyDown);
-  }, [disabled, onSelectMode, onToggleRoll]);
+  }, [disabled, isMac, onSelectMode, onToggleRoll]);
 }
 
 export function PlayInputControls({
@@ -313,6 +296,7 @@ export function PlayInputControls({
   useComposerShortcuts({
     onSelectMode: selectMode,
     onToggleRoll: toggleRoll,
+    isMac,
     disabled: composerControlsLocked,
   });
 
@@ -333,7 +317,7 @@ export function PlayInputControls({
         const Icon = ACTION_MODE_ICONS[mode];
         const label = actionModeTabLabels[mode];
         const shortcutKey = ACTION_MODE_SHORTCUT_KEYS[mode];
-        const shortcutHint = formatAltShortcut(shortcutKey, isMac);
+        const shortcutHint = formatShortcut(shortcutKey, isMac);
         const iconOnly = isMobilePlatform && !active;
 
         return (
@@ -345,8 +329,8 @@ export function PlayInputControls({
                 data-active={active ? "" : undefined}
                 aria-pressed={active}
                 aria-label={label}
-                aria-keyshortcuts={`Alt+${shortcutKey}`}
-                onMouseDown={keepTypingFocus}
+                aria-keyshortcuts={ariaShortcut(shortcutKey, isMac)}
+                onMouseDown={keepFocus}
                 onClick={() => selectMode(mode)}
                 className={cn(
                   "flex shrink-0 items-center justify-center gap-1.5 rounded-t-xs border border-b-0 font-medium transition-colors",
@@ -394,7 +378,7 @@ export function PlayInputControls({
   // Rolling changes the kind of turn, like the mode, so it sits beside the tabs;
   // phones fit it into the input row instead.
   const renderRollToggle = () => {
-    const rollShortcutHint = formatAltShortcut("D", isMac);
+    const rollShortcutHint = formatShortcut("D", isMac);
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -403,8 +387,8 @@ export function PlayInputControls({
             data-composer-roll=""
             aria-pressed={action.isRolling}
             aria-label={t`Roll a dice`}
-            aria-keyshortcuts="Alt+D"
-            onMouseDown={keepTypingFocus}
+            aria-keyshortcuts={ariaShortcut("D", isMac)}
+            onMouseDown={keepFocus}
             onClick={toggleRoll}
             disabled={loading || currentActionMode === LogEntryMode.STORY}
             className={cn(
@@ -549,7 +533,7 @@ export function PlayInputControls({
           handleUndo={onUndo}
           loading={loading}
           saving={saving}
-          disabled={locked}
+          disabled={locked || composerControlsLocked}
           showLabel={!isMobilePlatform}
           className={buttonClass}
         />
@@ -567,7 +551,7 @@ export function PlayInputControls({
           handleRedo={onRedo}
           loading={loading}
           saving={saving}
-          disabled={locked}
+          disabled={locked || composerControlsLocked}
           showLabel={!isMobilePlatform}
           className={buttonClass}
         />

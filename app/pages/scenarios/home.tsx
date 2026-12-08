@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
 import {
   useScenariosList,
   useScenariosExport,
@@ -291,7 +292,7 @@ export default function ScenariosHome() {
     try {
       const scenario = await importFromClipboard();
       navigate({
-        to: "/scenarios/new",
+        to: NEW_SCENARIO_PATH,
         state: (prev) => ({
           ...(prev ?? {}),
           importedScenario: scenario,
@@ -442,7 +443,7 @@ export default function ScenariosHome() {
         </div>
         {activeTab === "local" || catalog.signedIn ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => navigate({ to: "/scenarios/new" })}>
+            <Button onClick={() => navigate({ to: NEW_SCENARIO_PATH })}>
               <Trans>Create</Trans>
             </Button>
             <Button variant="outline" onClick={() => void generateScenario()}>

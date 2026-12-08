@@ -7,7 +7,6 @@ export interface ActivePassageTakes {
   taleId: string;
   takes: LogEntry[];
   activeIndex: number;
-  /** Writing guidance by take id, for takes a steered retry produced. */
   notes: Record<string, string>;
 }
 
@@ -19,10 +18,6 @@ interface PassageTakesStoreType {
   clearTakes: () => void;
 }
 
-/**
- * In-memory alternate takes for the latest retried GM passage during an active Play session.
- * Never persisted to SQLite, localStorage, or cloud sync.
- */
 export const usePassageTakesStore = create<PassageTakesStoreType>()((set) => ({
   active: null,
   setTakes: (next) =>

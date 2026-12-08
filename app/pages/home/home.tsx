@@ -24,6 +24,7 @@ import { useGenerateScenario } from "@/hooks/useGenerateScenario";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTaleLibrary } from "@/hooks/useTaleLibrary";
 import { imageBadgeClass } from "@/lib/card-badges";
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
 import { unseenReleases, type ChangelogRelease } from "@/lib/changelog";
 import { getSyncUiKind, getTaleSyncBadge } from "@/lib/sync-ui";
 import { HAKAWATI_CLIENT_VERSION } from "@/services/cloud-capabilities";
@@ -877,7 +878,7 @@ export default function Home() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
-                      onClick={() => navigate({ to: "/scenarios/new" })}
+                      onClick={() => navigate({ to: NEW_SCENARIO_PATH })}
                     >
                       <Plus className="h-4 w-4" />
                       <Trans>New scenario</Trans>

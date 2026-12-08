@@ -5,16 +5,9 @@ import { exit } from "@tauri-apps/plugin-process";
 import { t } from "@lingui/core/macro";
 import { toast } from "sonner";
 import { flushPendingAutoSaves } from "@/lib/pending-auto-saves";
+import { ESCAPE_LAYER_SELECTOR } from "@/lib/keyboard";
 import { Platform } from "@/lib/platform";
 import { useIsMobile } from "./useIsMobile";
-
-// Radix layers (dialogs, drawers, sheets, menus, popovers, selects) and the story search bar close on Escape.
-const OPEN_LAYER_SELECTOR = [
-  '[role="dialog"][data-state="open"]',
-  '[role="alertdialog"][data-state="open"]',
-  "[data-radix-popper-content-wrapper]",
-  "[data-tale-search]",
-].join(", ");
 
 /**
  * Android's back gesture closes the topmost layer first, then walks back
@@ -53,9 +46,9 @@ export function useAndroidBackButton() {
     };
 
     void onBackButtonPress(({ canGoBack }) => {
-      if (document.querySelector(OPEN_LAYER_SELECTOR)) {
-        // Radix listens on the document during capture. Not bubbling keeps the
-        // app's window-level Escape shortcuts from firing as well.
+      if (document.querySelector(ESCAPE_LAYER_SELECTOR)) {
+        // Layers close on Escape during capture; not bubbling keeps the
+        // bubble-phase Escape shortcuts from also firing.
         document.body.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
         );

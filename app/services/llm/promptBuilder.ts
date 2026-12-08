@@ -34,7 +34,6 @@ interface BuildMessageParams {
     text: string;
     mode: LogEntryMode;
   };
-  /** Ephemeral one-shot writing guidance injected into lateMeta without polluting the log. */
   steerNote?: string;
   components?: PromptComponent[];
   storyCards: StoryCard[];
@@ -140,12 +139,8 @@ ${inventoryBlock}
           content: `**Continue Note:**\n${getActiveContinueAuthorNote()}`,
         }
       : null;
-  const trimmedSteerNote = steerNote?.trim();
-  const steerNoteMsg: ChatMessage | null = trimmedSteerNote
-    ? {
-        role: "system",
-        content: `**Writing Guidance:**\n${trimmedSteerNote}`,
-      }
+  const steerNoteMsg: ChatMessage | null = steerNote
+    ? { role: "system", content: `**Writing Guidance:**\n${steerNote}` }
     : null;
   const lateMeta: ChatMessage[] = [];
   if (authorNoteMsg) lateMeta.push(authorNoteMsg);

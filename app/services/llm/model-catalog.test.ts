@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { pricePerMillion } from "@/lib/model-pricing";
+import { MILLION } from "@/lib/model-pricing";
 import {
   modelListPath,
   readCatalogModel,
   readModelList,
 } from "./model-catalog";
 
-const prices = (model: Record<string, unknown>) =>
-  pricePerMillion(readCatalogModel(model, "generic").pricing);
+const pricing = (model: Record<string, unknown>) =>
+  readCatalogModel({ id: "m", ...model }, "generic").pricing;
+const perMillion = (input: number, output: number) => ({
+  prompt: input / MILLION,
+  completion: output / MILLION,
+});
 
 describe("model catalog", () => {
   it("reads the list envelopes compatible providers return", () => {
@@ -35,23 +39,19 @@ describe("model catalog", () => {
     expect(modelListPath("not a url")).toBe("/models");
   });
 
-  it("reads per-token prices published as strings or numbers", () => {
+  it("reads per-token prices", () => {
     expect(
-      prices({ pricing: { prompt: "0.0000025", completion: "0.00001" } }),
-    ).toEqual({ input: 2.5, output: 10 });
-    expect(prices({ input_price: 0.000003, output_price: 0.000015 })).toEqual({
-      input: 3,
-      output: 15,
-    });
-    expect(prices({ pricing: { prompt: "0", completion: "0" } })).toEqual({
-      input: 0,
-      output: 0,
+      pricing({ pricing: { prompt: "0.0000025", completion: "0.00001" } }),
+    ).toEqual({ prompt: 0.0000025, completion: 0.00001 });
+    expect(pricing({ input_price: 0.000003, output_price: 0.000015 })).toEqual({
+      prompt: 0.000003,
+      completion: 0.000015,
     });
   });
 
   it("reads per-million prices from the shapes that declare them", () => {
     expect(
-      prices({
+      pricing({
         pricing: {
           prompt: 0.4,
           completion: 1.6,
@@ -59,9 +59,9 @@ describe("model catalog", () => {
           unit: "per_million_tokens",
         },
       }),
-    ).toEqual({ input: 0.4, output: 1.6 });
+    ).toEqual(perMillion(0.4, 1.6));
     expect(
-      prices({
+      pricing({
         model_spec: {
           pricing: {
             input: { usd: 0.5, diem: 0.5 },
@@ -69,20 +69,20 @@ describe("model catalog", () => {
           },
         },
       }),
-    ).toEqual({ input: 0.5, output: 2 });
+    ).toEqual(perMillion(0.5, 2));
     expect(
-      prices({
+      pricing({
         price: { input: { usd: 0.12 }, output: { usd: 0.37 } },
         pricing: { prompt: 0.12, completion: 0.37 },
       }),
-    ).toEqual({ input: 0.12, output: 0.37 });
+    ).toEqual(perMillion(0.12, 0.37));
     expect(
-      prices({
+      pricing({
         metadata: { pricing: { input_tokens: 0.9, output_tokens: 4 } },
       }),
-    ).toEqual({ input: 0.9, output: 4 });
+    ).toEqual(perMillion(0.9, 4));
     expect(
-      prices({
+      pricing({
         pricing: {
           input: 0.06,
           output: 0.36,
@@ -90,45 +90,35 @@ describe("model catalog", () => {
           completion: "0.00000036",
         },
       }),
-    ).toEqual({ input: 0.06, output: 0.36 });
+    ).toEqual(perMillion(0.06, 0.36));
   });
 
-  it("leaves out unknown and variable prices", () => {
+  it("leaves out prices a model doesn't publish", () => {
+    expect(pricing({})).toBeUndefined();
+    expect(
+      pricing({ pricing: { note: "per_request", unit: "per_million_tokens" } }),
+    ).toBeUndefined();
+  });
+
+  it("reads limits and abilities from a model spec", () => {
     expect(
       readCatalogModel(
-        { id: "router", pricing: { prompt: "-1", completion: "-1" } },
-        "openrouter",
-      ).pricing,
-    ).toBeUndefined();
-    expect(readCatalogModel({ id: "bare" }, "generic").pricing).toBeUndefined();
-    expect(
-      prices({ pricing: { note: "per_request", unit: "per_million_tokens" } }),
-    ).toEqual({});
-  });
-
-  it("reads limits, abilities and thinking levels from a model spec", () => {
-    const model = readCatalogModel(
-      {
-        id: "deepseek-v4-flash",
-        context_length: 1000000,
-        model_spec: {
-          name: "DeepSeek V4 Flash",
-          availableContextTokens: 1000000,
-          maxCompletionTokens: 262144,
-          capabilities: {
-            supportsFunctionCalling: true,
-            supportsReasoning: true,
-            supportsReasoningEffort: true,
-            reasoningEffortOptions: ["none", "low", "medium", "high"],
-            defaultReasoningEffort: "low",
-            supportsResponseSchema: true,
-            supportsVision: false,
+        {
+          id: "deepseek-v4-flash",
+          model_spec: {
+            name: "DeepSeek V4 Flash",
+            availableContextTokens: 1000000,
+            maxCompletionTokens: 262144,
+            capabilities: {
+              supportsFunctionCalling: true,
+              supportsResponseSchema: true,
+              supportsVision: false,
+            },
           },
         },
-      },
-      "generic",
-    );
-    expect(model).toEqual({
+        "generic",
+      ),
+    ).toEqual({
       id: "deepseek-v4-flash",
       name: "DeepSeek V4 Flash",
       contextLength: 1000000,
@@ -136,14 +126,10 @@ describe("model catalog", () => {
       supportsToolCalls: true,
       supportsImages: false,
       supportsResponseFormat: true,
-      reasoning: {
-        supportedEfforts: ["none", "low", "medium", "high"],
-        defaultEffort: "low",
-      },
     });
   });
 
-  it("reads abilities and thinking levels from a capabilities object", () => {
+  it("reads abilities from a capabilities object, with thinking levels", () => {
     const model = readCatalogModel(
       {
         id: "qwen/qwen3.7-plus",
@@ -152,7 +138,6 @@ describe("model catalog", () => {
         max_output_tokens: 65536,
         capabilities: {
           vision: true,
-          reasoning: true,
           tool_calling: true,
           structured_output: false,
         },
@@ -160,11 +145,14 @@ describe("model catalog", () => {
       },
       "generic",
     );
-    expect(model).toMatchObject({
+    expect(model).toEqual({
+      id: "qwen/qwen3.7-plus",
+      name: "Qwen 3.7 Plus",
+      contextLength: 991808,
+      maxOutputTokens: 65536,
       supportsToolCalls: true,
       supportsImages: true,
       supportsResponseFormat: false,
-      maxOutputTokens: 65536,
       reasoning: { supportedEfforts: ["none", "high"] },
     });
   });

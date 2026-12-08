@@ -3159,10 +3159,6 @@ msgstr "Recovery key"
 msgid "Redo"
 msgstr "Redo"
 
-#: app/components/play/log/log-control.tsx:227
-msgid "Redo (Ctrl+Y)"
-msgstr "Redo (Ctrl+Y)"
-
 #: app/components/play/story-panel/story-memory-section.tsx:128
 msgid "Redo summary"
 msgstr "Redo summary"
@@ -3372,10 +3368,6 @@ msgstr "Restoring session"
 msgid "Retry"
 msgstr "Retry"
 
-#: app/components/play/log/log-control.tsx:143
-msgid "Retry (Ctrl+R)"
-msgstr "Retry (Ctrl+R)"
-
 #: app/pages/home/home.tsx:165
 #: app/pages/home/home.tsx:749
 #: app/pages/tales/home.tsx:287
@@ -3555,10 +3547,6 @@ msgstr "Scenario update published"
 #: app/pages/scenarios/home.tsx:438
 msgid "Scenarios"
 msgstr "Scenarios"
-
-#: app/components/layout/settings/ai-setup/index.tsx:39
-msgid "Scenarios, story cards, summaries"
-msgstr "Scenarios, story cards, summaries"
 
 #: app/components/layout/settings/appearance-fields.tsx:31
 #: app/components/layout/settings/game.tsx:130
@@ -4519,10 +4507,6 @@ msgstr "Uncategorized"
 msgid "Undo"
 msgstr "Undo"
 
-#: app/components/play/log/log-control.tsx:190
-msgid "Undo (Ctrl+Z)"
-msgstr "Undo (Ctrl+Z)"
-
 #: app/components/tales/tale-conflict-dialog.tsx:76
 msgid "Unknown entries"
 msgstr "Unknown entries"
@@ -4929,3 +4913,7 @@ msgstr "Couldn't get ideas."
 #: app/components/play/spark-ideas.tsx:166
 msgid "More ideas"
 msgstr "More ideas"
+
+#: app/components/layout/settings/ai-setup/index.tsx:39
+msgid "Story cards, summaries, ideas"
+msgstr "Story cards, summaries, ideas"

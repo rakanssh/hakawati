@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
-/** The writing guidance behind the shown take; phones have no hover, so it opens on tap. */
+// Phones have no hover, so the guidance opens on tap.
 export function TakeGuidance({ note }: { note: string }) {
   const { t } = useLingui();
   const { isMobilePlatform } = useIsMobile();
