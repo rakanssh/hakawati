@@ -34,7 +34,7 @@ interface BuildMessageParams {
     text: string;
     mode: LogEntryMode;
   };
-  /** Ephemeral one-shot rewrite guidance injected into lateMeta without polluting the log. */
+  /** Ephemeral one-shot writing guidance injected into lateMeta without polluting the log. */
   steerNote?: string;
   components?: PromptComponent[];
   storyCards: StoryCard[];
@@ -144,7 +144,7 @@ ${inventoryBlock}
   const steerNoteMsg: ChatMessage | null = trimmedSteerNote
     ? {
         role: "system",
-        content: `**Rewrite Guidance (this turn only):**\n${trimmedSteerNote}`,
+        content: `**Writing Guidance (this turn only):**\n${trimmedSteerNote}`,
       }
     : null;
   const lateMeta: ChatMessage[] = [];

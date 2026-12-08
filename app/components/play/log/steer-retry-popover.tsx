@@ -28,30 +28,6 @@ export function SteerRetryPopover({
   const [note, setNote] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const quickChips = [
-    {
-      label: t`Shorter`,
-      instruction: "Keep this passage shorter and tighter.",
-    },
-    {
-      label: t`More vivid`,
-      instruction: "Make the imagery and sensory detail more vivid.",
-    },
-    {
-      label: t`Slower pace`,
-      instruction: "Slow the pacing down and linger in the moment.",
-    },
-    {
-      label: t`Raise the stakes`,
-      instruction: "Raise the tension and stakes in this scene.",
-    },
-    {
-      label: t`Don't act for me`,
-      instruction:
-        "Do not decide or narrate the player character's actions, speech, or choices.",
-    },
-  ];
-
   useEffect(() => {
     if (!open) {
       setNote("");
@@ -78,7 +54,7 @@ export function SteerRetryPopover({
         align={align}
         sideOffset={6}
         data-steer-retry-popover=""
-        className="w-72 p-2.5 sm:w-80"
+        className="w-72 p-2 sm:w-80"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           if (!isMobilePlatform) {
@@ -86,46 +62,31 @@ export function SteerRetryPopover({
           }
         }}
       >
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-1.5">
-            {quickChips.map((chip) => (
-              <button
-                key={chip.instruction}
-                type="button"
-                data-steer-chip=""
-                onClick={() => submit(chip.instruction)}
-                className="rounded-xs border border-border/75 bg-muted/40 px-2 py-1 text-xs font-medium text-foreground/90 transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-          <form
-            className="flex items-center gap-1.5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit(note);
-            }}
+        <form
+          className="flex items-center gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit(note);
+          }}
+        >
+          <Input
+            ref={inputRef}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder={t`Writing guidance`}
+            aria-label={t`Writing guidance`}
+            className="h-8 text-sm"
+          />
+          <Button
+            type="submit"
+            size="icon"
+            disabled={!note.trim() || disabled}
+            aria-label={t`Retry with guidance`}
+            className="size-8 shrink-0"
           >
-            <Input
-              ref={inputRef}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder={t`What should change?`}
-              aria-label={t`What should change?`}
-              className="h-8 text-sm"
-            />
-            <Button
-              type="submit"
-              size="icon"
-              disabled={!note.trim() || disabled}
-              aria-label={t`Retry with guidance`}
-              className="size-8 shrink-0"
-            >
-              <SendIcon className="size-3.5" />
-            </Button>
-          </form>
-        </div>
+            <SendIcon className="size-3.5" />
+          </Button>
+        </form>
       </PopoverContent>
     </Popover>
   );

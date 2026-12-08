@@ -381,7 +381,7 @@ export const ContextUsageMeter = memo(function ContextUsageMeter({
         },
         {
           id: "steer",
-          label: t`Rewrite guidance`,
+          label: t`Writing guidance`,
           tokens: snapshot.sections.steerNoteTokens ?? 0,
         },
       ].filter((item) => item.tokens > 0);

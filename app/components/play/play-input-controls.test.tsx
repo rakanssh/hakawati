@@ -541,7 +541,7 @@ describe("PlayInputControls keyboard shortcuts", () => {
     act(() => retryButton.click());
     expect(onRetry).toHaveBeenLastCalledWith();
 
-    // Open steer popover via split chevron trigger, confirm second click closes it, then reopen and click a quick chip.
+    // Open steer popover via split chevron trigger and confirm second click closes it.
     const steerTrigger = container.querySelector<HTMLButtonElement>(
       'button[data-steer-retry-trigger=""]',
     )!;
@@ -561,18 +561,6 @@ describe("PlayInputControls keyboard shortcuts", () => {
     expect(
       document.body.querySelector('[data-steer-retry-popover=""]'),
     ).toBeNull();
-    clickTrigger();
-
-    const chips = Array.from(
-      document.body.querySelectorAll<HTMLButtonElement>(
-        'button[data-steer-chip=""]',
-      ),
-    );
-    expect(chips.length).toBeGreaterThanOrEqual(5);
-    act(() => chips[0].click());
-    expect(onRetry).toHaveBeenLastCalledWith(
-      "Keep this passage shorter and tighter.",
-    );
 
     // Open via Ctrl+Shift+R and submit custom one-shot guidance.
     const steerShortcut = pressShortcut(globalThis, {
@@ -584,7 +572,7 @@ describe("PlayInputControls keyboard shortcuts", () => {
     expect(steerShortcut.defaultPrevented).toBe(true);
 
     const steerInput = document.body.querySelector<HTMLInputElement>(
-      'input[aria-label="What should change?"]',
+      'input[aria-label="Writing guidance"]',
     )!;
     expect(steerInput).not.toBeNull();
     const form = steerInput.closest("form")!;

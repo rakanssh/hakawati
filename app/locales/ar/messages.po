@@ -4844,14 +4844,6 @@ msgstr "يطلب نظامك تقليل الحركة، لذا يبدأ المشه
 msgid "Zombies"
 msgstr "زومبي"
 
-#: app/components/play/log/steer-retry-popover.tsx:53
-msgid "Don't act for me"
-msgstr "لا تتصرّف نيابةً عني"
-
-#: app/components/play/log/steer-retry-popover.tsx:41
-msgid "More vivid"
-msgstr "أكثر حيوية"
-
 #: app/components/play/log/log-block-bubble.tsx:198
 msgid "Next take"
 msgstr "النسخة التالية"
@@ -4860,21 +4852,9 @@ msgstr "النسخة التالية"
 msgid "Previous take"
 msgstr "النسخة السابقة"
 
-#: app/components/play/log/steer-retry-popover.tsx:49
-msgid "Raise the stakes"
-msgstr "رفع التوتر"
-
-#: app/components/play/log/steer-retry-popover.tsx:126
+#: app/components/play/log/steer-retry-popover.tsx:85
 msgid "Retry with guidance"
 msgstr "إعادة المحاولة بالتوجيه"
-
-#: app/components/play/log/steer-retry-popover.tsx:37
-msgid "Shorter"
-msgstr "أقصر"
-
-#: app/components/play/log/steer-retry-popover.tsx:45
-msgid "Slower pace"
-msgstr "إيقاع أبطأ"
 
 #: app/components/play/log/log-block-bubble.tsx:225
 msgid "Steer"
@@ -4884,11 +4864,8 @@ msgstr "توجيه"
 msgid "Steer retry"
 msgstr "توجيه إعادة المحاولة"
 
-#: app/components/play/log/steer-retry-popover.tsx:118
-#: app/components/play/log/steer-retry-popover.tsx:119
-msgid "What should change?"
-msgstr "ما الذي تريد تغييره؟"
-
 #: app/components/play/context-usage-meter.tsx:384
-msgid "Rewrite guidance"
-msgstr "توجيه إعادة الصياغة"
+#: app/components/play/log/steer-retry-popover.tsx:76
+#: app/components/play/log/steer-retry-popover.tsx:77
+msgid "Writing guidance"
+msgstr "توجيه الكتابة"
