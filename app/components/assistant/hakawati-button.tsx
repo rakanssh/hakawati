@@ -1,72 +1,11 @@
-import {
-  useEffect,
-  useState,
-  type ComponentProps,
-  type RefObject,
-} from "react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useEffect, useState, type RefObject } from "react";
+import { useLingui } from "@lingui/react/macro";
 import { useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { isTextEntry } from "@/lib/keyboard";
 import { FezIcon } from "@/components/ui/fez-icon";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipShortcut,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { HAKAWATI_SHORTCUT } from "@/hooks/useHakawatiShortcut";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { cn } from "@/lib/utils";
+import { isTextEntry } from "@/lib/keyboard";
 import { useStoryPanelStore } from "@/store/useStoryPanelStore";
-
-export function HakawatiButton({
-  className,
-  ...props
-}: ComponentProps<typeof Button>) {
-  const { t } = useLingui();
-  const isPlay = useRouterState({
-    select: (state) => Boolean(state.location.pathname?.startsWith("/play")),
-  });
-  const open = useStoryPanelStore((state) => state.open);
-  const tab = useStoryPanelStore((state) => state.tab);
-  const showing = open && (!isPlay || tab === "hakawati");
-
-  const toggle = () => {
-    const panel = useStoryPanelStore.getState();
-    if (showing) {
-      panel.setOpen(false);
-      return;
-    }
-    if (isPlay) panel.setTab("hakawati");
-    panel.setOpen(true);
-  };
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={toggle}
-          aria-label={t`Hakawati`}
-          aria-pressed={showing}
-          className={cn(
-            showing && "bg-accent text-accent-foreground",
-            className,
-          )}
-          {...props}
-        >
-          <FezIcon className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        <Trans>Hakawati</Trans>
-        <TooltipShortcut>{HAKAWATI_SHORTCUT}</TooltipShortcut>
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 function useEditingText() {
   const [editing, setEditing] = useState(false);

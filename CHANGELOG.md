@@ -28,6 +28,7 @@ and the app shows it in What's New and Updates.
 - Generate Scenario opens a new scenario with an assistant chat beside it to write it with you, instead of a one-shot prompt.
 - Model prices, context sizes and thinking levels show for more OpenAI-compatible providers, including NanoGPT.
 - More OpenRouter models can turn thinking off with None.
+- The Hakawati tab sits at the window's edge on every page, and the title bar no longer has a Hakawati button.
 
 ### Fixed
 
