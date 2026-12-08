@@ -4882,3 +4882,28 @@ msgstr "نطاق تفعيل البطاقات"
 #: app/components/layout/settings/model.tsx:254
 msgid "Recent messages checked for card triggers"
 msgstr "الرسائل الأخيرة التي تُفحص بحثًا عن محفزات البطاقات"
+
+#: app/components/play/tale-search-bar.tsx:236
+msgid "Close search"
+msgstr "إغلاق البحث"
+
+#: app/components/play/story-panel/story-memory-section.tsx:107
+msgid "Go to this part of the story"
+msgstr "انتقل إلى هذا الجزء من القصة"
+
+#: app/components/play/tale-search-bar.tsx:225
+msgid "Newer match"
+msgstr "النتيجة الأحدث"
+
+#: app/components/play/tale-search-bar.tsx:153
+msgid "No matches"
+msgstr "لا نتائج"
+
+#: app/components/play/tale-search-bar.tsx:213
+msgid "Older match"
+msgstr "النتيجة الأقدم"
+
+#: app/components/play/tale-search-bar.tsx:197
+#: app/components/play/tale-search-button.tsx:39
+msgid "Search the story"
+msgstr "ابحث في القصة"

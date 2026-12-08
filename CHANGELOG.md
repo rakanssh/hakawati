@@ -17,6 +17,8 @@ and the app shows it in What's New and Updates.
 - Steered Retry lets you guide the next take with a one-shot note (via Retry ▾, right-click, Ctrl+Shift+R, or long-press / Steer on phones) without adding anything to the story log.
 - Retrying the latest passage keeps previous takes during your play session with a < 1 / 2 > switcher in the passage footer so you can compare and switch back.
 - Story Cards sent with the last turn show an Active badge in the Cards tab.
+- Search the whole story with Ctrl+F (⌘F on macOS) or the search button, then step through matches from newest to oldest. Older passages load as you go.
+- Select a Part in Story compaction to jump to where it starts in the story.
 
 ### Changed
 

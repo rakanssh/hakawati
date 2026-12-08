@@ -4882,3 +4882,28 @@ msgstr "Card trigger range"
 #: app/components/layout/settings/model.tsx:254
 msgid "Recent messages checked for card triggers"
 msgstr "Recent messages checked for card triggers"
+
+#: app/components/play/tale-search-bar.tsx:236
+msgid "Close search"
+msgstr "Close search"
+
+#: app/components/play/story-panel/story-memory-section.tsx:107
+msgid "Go to this part of the story"
+msgstr "Go to this part of the story"
+
+#: app/components/play/tale-search-bar.tsx:225
+msgid "Newer match"
+msgstr "Newer match"
+
+#: app/components/play/tale-search-bar.tsx:153
+msgid "No matches"
+msgstr "No matches"
+
+#: app/components/play/tale-search-bar.tsx:213
+msgid "Older match"
+msgstr "Older match"
+
+#: app/components/play/tale-search-bar.tsx:197
+#: app/components/play/tale-search-button.tsx:39
+msgid "Search the story"
+msgstr "Search the story"

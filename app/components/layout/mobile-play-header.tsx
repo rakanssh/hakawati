@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { SettingsButton } from "./settings";
 import { ContextUsageMeter } from "@/components/play/context-usage-meter";
 import { StoryPanelButton } from "@/components/play/story-panel/story-panel-button";
+import { TaleSearchButton } from "@/components/play/tale-search-button";
 import { useTaleStore } from "@/store/useTaleStore";
 
 interface MobilePlayHeaderProps {
@@ -61,6 +62,11 @@ export function MobilePlayHeader({ hidden = false }: MobilePlayHeaderProps) {
           </span>
         )}
       </div>
+      <TaleSearchButton
+        variant="default"
+        size="sm"
+        className="pointer-events-auto h-8 w-8 shrink-0 rounded-xs bg-input/75 text-foreground"
+      />
       <ContextUsageMeter
         side="bottom"
         align="end"

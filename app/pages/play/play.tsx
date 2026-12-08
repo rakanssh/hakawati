@@ -30,6 +30,7 @@ import {
   TtsPlayer,
 } from "@/components/play";
 import { StoryMemoryBanner } from "@/components/play/story-memory-banner";
+import { TaleSearchBar } from "@/components/play/tale-search-bar";
 import {
   findEnclosingChapter,
   isMeaningfulTextChange,
@@ -421,6 +422,7 @@ export default function Play() {
             />
           </div>
         </div>
+        <TaleSearchBar />
         <TtsPlayer
           visible={ttsPlayback.isVisible}
           status={ttsPlayback.status}
