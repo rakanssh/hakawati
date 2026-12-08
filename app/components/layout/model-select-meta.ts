@@ -1,47 +1,22 @@
+import { pricePerMillion, readPrice } from "@/lib/model-pricing";
 import type { LLMModel, ModelRole } from "@/types";
 
-function toNumber(value: unknown): number | undefined {
-  if (value === null || value === undefined) return undefined;
-  const n = typeof value === "string" ? parseFloat(value) : (value as number);
-  return Number.isFinite(n) ? (n as number) : undefined;
-}
-
-function toNonNegativeNumber(value: unknown): number | undefined {
-  const n = toNumber(value);
-  return n !== undefined && n >= 0 ? n : undefined;
-}
-
-function formatUSD(value?: number, opts?: Intl.NumberFormatOptions) {
-  if (value === undefined) return "—";
+function formatUSD(value: number, maximumFractionDigits: number) {
   return new Intl.NumberFormat(undefined, {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: 6,
-    ...opts,
+    maximumFractionDigits,
   }).format(value);
 }
 
-function formatPerMillionUSDFromPerToken(value: unknown) {
-  const v = toNonNegativeNumber(value);
-  return formatUSD(v !== undefined ? v * 1000000 : undefined, {
-    maximumFractionDigits: 3,
-  });
-}
-
-function isLikelyAudioUnitPriced(role: ModelRole, model: LLMModel) {
-  if (role !== "speechToText" && role !== "textToSpeech") {
-    return false;
-  }
-
-  const prompt = toNonNegativeNumber(model.pricing?.prompt);
-  const completion = toNonNegativeNumber(model.pricing?.completion);
-
-  return (
-    prompt !== undefined &&
-    prompt > 0 &&
-    (model.contextLength === undefined || model.contextLength <= 0) &&
-    (completion === undefined || completion === 0)
-  );
+/** Speech models priced per audio unit rather than per token. */
+function audioUnitPrice(role: ModelRole, model: LLMModel) {
+  if (role !== "speechToText" && role !== "textToSpeech") return undefined;
+  const prompt = readPrice(model.pricing?.prompt);
+  const completion = readPrice(model.pricing?.completion);
+  return prompt && !completion && !((model.contextLength ?? 0) > 0)
+    ? prompt
+    : undefined;
 }
 
 export function getModelMetaLabels(m: LLMModel, role: ModelRole): string[] {
@@ -50,23 +25,11 @@ export function getModelMetaLabels(m: LLMModel, role: ModelRole): string[] {
     meta.push(`${m.contextLength.toLocaleString()} tk`);
   }
 
-  if (isLikelyAudioUnitPriced(role, m)) {
-    meta.push(
-      `Audio ${formatUSD(toNonNegativeNumber(m.pricing?.prompt), {
-        maximumFractionDigits: 6,
-      })}`,
-    );
-    return meta;
-  }
+  const audio = audioUnitPrice(role, m);
+  if (audio !== undefined) return [...meta, `Audio ${formatUSD(audio, 6)}`];
 
-  const prompt = toNonNegativeNumber(m.pricing?.prompt);
-  const completion = toNonNegativeNumber(m.pricing?.completion);
-
-  if (prompt !== undefined) {
-    meta.push(`In ${formatPerMillionUSDFromPerToken(prompt)}/M`);
-  }
-  if (completion !== undefined) {
-    meta.push(`Out ${formatPerMillionUSDFromPerToken(completion)}/M`);
-  }
+  const { input, output } = pricePerMillion(m.pricing);
+  if (input !== undefined) meta.push(`In ${formatUSD(input, 3)}/M`);
+  if (output !== undefined) meta.push(`Out ${formatUSD(output, 3)}/M`);
   return meta;
 }

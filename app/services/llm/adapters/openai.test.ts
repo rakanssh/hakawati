@@ -101,6 +101,37 @@ describe("thinking level provider adapters", () => {
     expect(body.top_p).toBeUndefined();
   });
 
+  it("turns thinking off on an OpenRouter model that lists no levels", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        data: [
+          {
+            id: "optional-thinker",
+            reasoning: { mandatory: false },
+            supported_parameters: ["reasoning", "include_reasoning", "tools"],
+          },
+        ],
+      }),
+    );
+    const baseUrl = "https://openrouter.ai/api/v1";
+    const [model] = await OpenAiClient({ baseUrl }).models();
+    expect(model.reasoning).toEqual({
+      supportedEfforts: ["none"],
+      mandatory: false,
+    });
+
+    fetchMock.mockResolvedValueOnce(completion());
+    await OpenAiClient({ baseUrl, model }).chat({
+      ...request,
+      model: model.id,
+      reasoningEffort: "none",
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({
+      reasoning: { effort: "none" },
+      provider: { require_parameters: true },
+    });
+  });
+
   it("maps advertised OpenRouter sampler fields to their API parameter names", async () => {
     fetchMock.mockResolvedValue(completion());
     await OpenAiClient({

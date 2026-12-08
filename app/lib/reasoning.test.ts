@@ -72,6 +72,30 @@ describe("reasoning capability discovery", () => {
     expect(readReasoningCapabilities({}, "openrouter")).toBeUndefined();
   });
 
+  it("offers None on OpenRouter models whose thinking is optional but unlevelled", () => {
+    const read = (reasoning: object, params = ["reasoning", "tools"]) =>
+      readReasoningCapabilities(
+        { reasoning, supported_parameters: params },
+        "openrouter",
+      );
+    const off = { supportedEfforts: ["none"], mandatory: false };
+    expect(read({ mandatory: false })).toEqual(off);
+    expect(read({ mandatory: false, default_enabled: true })).toEqual(off);
+    expect(read({ mandatory: false, default_enabled: false })).toEqual({
+      supportedEfforts: [],
+    });
+    expect(read({ mandatory: true })).toEqual({ supportedEfforts: [] });
+    expect(read({ mandatory: false }, ["tools"])).toEqual({
+      supportedEfforts: [],
+    });
+    expect(normalizeReasoningEffort("none", read({ mandatory: false }))).toBe(
+      "none",
+    );
+    expect(lowerReasoningEffort(undefined, read({ mandatory: false }))).toBe(
+      "none",
+    );
+  });
+
   it("only interprets null as all levels on OpenRouter", () => {
     expect(
       readReasoningCapabilities(
@@ -126,6 +150,55 @@ describe("reasoning capability discovery", () => {
         "generic",
       ),
     ).toBeUndefined();
+  });
+
+  it("reads the effort lists other compatible catalogs publish", () => {
+    expect(
+      readReasoningCapabilities(
+        { reasoning_efforts: ["high", "none"] },
+        "generic",
+      ),
+    ).toEqual({ supportedEfforts: ["none", "high"] });
+    expect(
+      readReasoningCapabilities({ reasoning_efforts: null }, "generic"),
+    ).toEqual({ supportedEfforts: [] });
+    expect(
+      readReasoningCapabilities(
+        {
+          effort: { supported_levels: ["high", "max"], default_level: "high" },
+        },
+        "generic",
+      ),
+    ).toEqual({ supportedEfforts: ["high", "max"], defaultEffort: "high" });
+    expect(
+      readReasoningCapabilities(
+        {
+          model_spec: {
+            capabilities: {
+              supportsReasoning: true,
+              supportsReasoningEffort: true,
+              reasoningEffortOptions: ["minimal", "low", "xhigh", "max"],
+              defaultReasoningEffort: "xhigh",
+            },
+          },
+        },
+        "generic",
+      ),
+    ).toEqual({
+      supportedEfforts: ["minimal", "low", "xhigh", "max"],
+      defaultEffort: "xhigh",
+    });
+  });
+
+  it("offers no levels for a spec that reasons without adjustable effort", () => {
+    for (const capabilities of [
+      { supportsReasoning: true, supportsReasoningEffort: false },
+      { supportsReasoning: false },
+    ]) {
+      expect(
+        readReasoningCapabilities({ model_spec: { capabilities } }, "generic"),
+      ).toEqual({ supportedEfforts: [] });
+    }
   });
 
   it("keeps API fallback conservative and specific to model families and snapshots", () => {

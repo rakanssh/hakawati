@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { useLLMProviders } from "@/hooks/useLLMProviders";
 import { useChooseModel } from "@/hooks/useChooseModel";
 import { manualModel } from "@/lib/model-utils";
+import { isFreeModel, pricePerMillion } from "@/lib/model-pricing";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { ApiPreset, type LLMModel, type ModelRole } from "@/types";
 import { getModelMetaLabels } from "../../model-select-meta";
@@ -22,17 +23,7 @@ type Filter = "all" | "tools" | "free" | "long";
 
 const LONG_CONTEXT = 128_000;
 
-function perMillion(value: unknown): number | undefined {
-  const n = typeof value === "string" ? parseFloat(value) : Number(value);
-  return Number.isFinite(n) && n >= 0 ? n * 1_000_000 : undefined;
-}
-
-function isFree(model: LLMModel) {
-  return (
-    perMillion(model.pricing?.prompt) === 0 &&
-    perMillion(model.pricing?.completion) === 0
-  );
-}
+const isFree = (model: LLMModel) => isFreeModel(model.pricing);
 
 const isSpeechRole = (role: ModelRole) =>
   role === "speechToText" || role === "textToSpeech";
@@ -67,8 +58,7 @@ export function useDescribeModel(role: ModelRole) {
     } else if (isFree(model)) {
       parts.push(t`Free`);
     } else {
-      const input = perMillion(model.pricing?.prompt);
-      const output = perMillion(model.pricing?.completion);
+      const { input, output } = pricePerMillion(model.pricing);
       if (input !== undefined && output !== undefined) {
         const inPrice = usd.format(input);
         const outPrice = usd.format(output);

@@ -13,12 +13,10 @@ export interface ReasoningCapabilities {
   mandatory?: boolean;
 }
 
+/** USD per input (prompt) and output (completion) token. */
 export interface ModelPricing {
-  prompt: number;
-  completion: number;
-  request: number;
-  image: number;
-  audio: number;
+  prompt?: number;
+  completion?: number;
 }
 
 export interface LLMModel {
