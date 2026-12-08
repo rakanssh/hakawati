@@ -155,7 +155,10 @@ ${inventoryBlock}
     if (
       entry.role === LogEntryRole.PLAYER &&
       entry.text === lastMessage.text &&
-      (entry.mode ?? LogEntryMode.STORY) === lastMessage.mode
+      (entry.mode === lastMessage.mode ||
+        (entry.mode === undefined &&
+          (lastMessage.mode === LogEntryMode.STORY ||
+            lastMessage.mode === LogEntryMode.DIRECT)))
     ) {
       currentPlayerEntry = entry;
     }

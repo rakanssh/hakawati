@@ -35,6 +35,9 @@ import {
   isStoryMemoryBackfilling,
   scheduleStoryMemory,
 } from "@/services/story-memory";
+import { ensureLogEntriesLoaded } from "@/services/tale-log";
+
+const BEGIN_STORY_PROMPT = "Begin the story.";
 
 interface UsePlaySessionOptions {
   onSaveComplete?: () => void;
@@ -84,7 +87,11 @@ type GenerationPersistence =
       previousEntries: LogEntry[];
       leadingEntries?: LogEntry[];
     }
-  | { type: "retry-entry"; previousEntry: LogEntry };
+  | {
+      type: "retry-entry";
+      previousEntry: LogEntry;
+      preserveOnEmptyError?: boolean;
+    };
 
 function isAbortError(error: unknown): boolean {
   if (!error) return false;
@@ -192,6 +199,15 @@ function isRestorableActionMode(
   );
 }
 
+function resolvePlayerEntryMode(
+  entry: LogEntry,
+  isInitialEntry: boolean,
+): LogEntryMode {
+  return (
+    entry.mode ?? (isInitialEntry ? LogEntryMode.DIRECT : LogEntryMode.STORY)
+  );
+}
+
 function hasVisibleGeneratedText(entry: LogEntry | null | undefined): boolean {
   return Boolean(entry?.text.trim());
 }
@@ -245,11 +261,13 @@ async function persistGeneratedResponse({
   persistence,
   finalGmEntry,
   sendAborted,
+  sendError,
   actions,
 }: {
   persistence: GenerationPersistence;
   finalGmEntry: LogEntry | null;
   sendAborted: boolean;
+  sendError?: unknown;
   actions: GenerationPersistenceActions;
 }): Promise<"saved" | "cancelled" | "missing"> {
   if (sendAborted && !hasVisibleGeneratedText(finalGmEntry)) {
@@ -280,6 +298,19 @@ async function persistGeneratedResponse({
     }
 
     actions.restoreLogEntry(persistence.previousEntry);
+    return "cancelled";
+  }
+
+  if (
+    persistence.type === "retry-entry" &&
+    persistence.preserveOnEmptyError &&
+    !hasVisibleGeneratedText(finalGmEntry) &&
+    (sendError !== undefined || finalGmEntry?.error !== undefined)
+  ) {
+    actions.removeGeneratedPlaceholder();
+    actions.restoreLogEntry(persistence.previousEntry);
+    const reason = getLogErrorReason(finalGmEntry?.error ?? sendError);
+    toast.error(reason ?? "Failed to regenerate opening.");
     return "cancelled";
   }
 
@@ -613,6 +644,7 @@ export function usePlaySession(
             persistence,
             finalGmEntry,
             sendAborted,
+            sendError: sendError ?? undefined,
             actions: persistenceActions(removeGeneratedPlaceholder),
           });
           if (result === "cancelled") return null;
@@ -662,30 +694,77 @@ export function usePlaySession(
   );
 
   const handleContinue = useCallback(() => {
-    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
+    if (
+      loading ||
+      saving ||
+      isStoryMemoryBackfilling(taleId) ||
+      useTaleStore.getState().isLoadingOlderEntries
+    ) {
+      return;
+    }
     if (!isModelRoleConfigured(narratorConfig)) {
       toast.error("No narrator model selected. Choose one in Settings.");
       return;
     }
-    const lastEntry = useTaleStore.getState().log.at(-1);
-    if (lastEntry?.role !== LogEntryRole.GM) return;
-    const nextText = lastEntry.text + " ";
-    updateLogEntry(lastEntry.id, {
-      text: nextText,
-    });
+
     const sessionRevision = sessionRevisionRef.current;
-    void editEntry(taleId, lastEntry.id, { text: nextText }).then(
-      () =>
-        executeLlmSend("", LogEntryMode.CONTINUE, {
-          continueChain: true,
+    const runContinue = () => {
+      if (
+        sessionRevisionRef.current !== sessionRevision ||
+        useTaleStore.getState().id !== taleId
+      ) {
+        return;
+      }
+      const { log: stateLog, oldestLoadedIndex } = useTaleStore.getState();
+      if (stateLog.length === 0 && oldestLoadedIndex > 0) return;
+
+      const lastEntry = stateLog.at(-1);
+      if (!lastEntry) {
+        void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
+          continueChain: false,
           persistence: { type: "continuation" },
           sessionRevision,
-        }),
-      (error) => {
-        console.error("Failed to save edited log entry:", error);
-        showSaveError();
-      },
-    );
+        });
+        return;
+      }
+      if (lastEntry.role === LogEntryRole.PLAYER) {
+        void executeLlmSend(
+          lastEntry.text,
+          resolvePlayerEntryMode(
+            lastEntry,
+            stateLog.length === 1 && oldestLoadedIndex === 0,
+          ),
+          {
+            persistence: { type: "continuation" },
+            sessionRevision,
+          },
+        );
+        return;
+      }
+      const nextText = lastEntry.text + " ";
+      updateLogEntry(lastEntry.id, {
+        text: nextText,
+      });
+      void editEntry(taleId, lastEntry.id, { text: nextText }).then(
+        () =>
+          executeLlmSend("", LogEntryMode.CONTINUE, {
+            continueChain: true,
+            persistence: { type: "continuation" },
+            sessionRevision,
+          }),
+        (error) => {
+          console.error("Failed to save edited log entry:", error);
+          showSaveError();
+        },
+      );
+    };
+
+    const { log: initialLog, oldestLoadedIndex } = useTaleStore.getState();
+    if (initialLog.length === 0 && oldestLoadedIndex > 0) {
+      void ensureLogEntriesLoaded(1).then(runContinue);
+      return;
+    }
+    runContinue();
   }, [
     loading,
     saving,
@@ -801,52 +880,131 @@ export function usePlaySession(
   ]);
 
   const handleRetry = useCallback(() => {
-    if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
-    randomSeed();
-
-    const stateLog = useTaleStore.getState().log;
-    const lastEntry = stateLog.at(-1);
-    if (lastEntry?.role !== LogEntryRole.GM) {
-      console.warn("Cannot retry, last entry is not GM.");
-      return;
-    }
-    if (isStoryInput(lastEntry)) {
-      void executeLlmSend("", LogEntryMode.CONTINUE, {
-        continueChain: true,
-        persistence: { type: "continuation" },
-      });
-      return;
-    }
-    const prevEntry = stateLog.at(-2);
     if (
-      prevEntry?.role === LogEntryRole.GM &&
-      (prevEntry.chainId ?? prevEntry.id) ===
-        (lastEntry.chainId ?? lastEntry.id)
+      loading ||
+      saving ||
+      isStoryMemoryBackfilling(taleId) ||
+      useTaleStore.getState().isLoadingOlderEntries
     ) {
-      removeLastLogEntry();
-      void executeLlmSend("", LogEntryMode.CONTINUE, {
-        continueChain: true,
-        persistence: { type: "retry-entry", previousEntry: lastEntry },
-      });
       return;
     }
-    if (prevEntry?.role === LogEntryRole.PLAYER) {
-      removeLastLogEntry();
-      void executeLlmSend(
-        prevEntry.text,
-        prevEntry.mode ?? LogEntryMode.STORY,
-        {
-          persistence: {
-            type: "retry-turn",
-            previousEntries: [prevEntry, lastEntry],
-            leadingEntries: [prevEntry],
+    if (!isModelRoleConfigured(narratorConfig)) {
+      toast.error("No narrator model selected. Choose one in Settings.");
+      return;
+    }
+
+    const sessionRevision = sessionRevisionRef.current;
+    const runRetry = () => {
+      if (
+        sessionRevisionRef.current !== sessionRevision ||
+        useTaleStore.getState().id !== taleId
+      ) {
+        return;
+      }
+      const { log: stateLog, oldestLoadedIndex } = useTaleStore.getState();
+      if (stateLog.length < 2 && oldestLoadedIndex > 0) return;
+
+      randomSeed();
+
+      const lastEntry = stateLog.at(-1);
+      if (!lastEntry) {
+        void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
+          continueChain: false,
+          persistence: { type: "continuation" },
+          sessionRevision,
+        });
+        return;
+      }
+      if (lastEntry.role === LogEntryRole.PLAYER) {
+        void executeLlmSend(
+          lastEntry.text,
+          resolvePlayerEntryMode(
+            lastEntry,
+            stateLog.length === 1 && oldestLoadedIndex === 0,
+          ),
+          {
+            persistence: { type: "continuation" },
+            sessionRevision,
           },
-        },
-      );
+        );
+        return;
+      }
+      if (isStoryInput(lastEntry)) {
+        void executeLlmSend("", LogEntryMode.CONTINUE, {
+          continueChain: true,
+          persistence: { type: "continuation" },
+          sessionRevision,
+        });
+        return;
+      }
+      const prevEntry = stateLog.at(-2);
+      if (
+        prevEntry?.role === LogEntryRole.GM &&
+        (prevEntry.chainId ?? prevEntry.id) ===
+          (lastEntry.chainId ?? lastEntry.id)
+      ) {
+        removeLastLogEntry();
+        void executeLlmSend("", LogEntryMode.CONTINUE, {
+          continueChain: true,
+          persistence: { type: "retry-entry", previousEntry: lastEntry },
+          sessionRevision,
+        });
+        return;
+      }
+      if (prevEntry?.role === LogEntryRole.PLAYER) {
+        removeLastLogEntry();
+        void executeLlmSend(
+          prevEntry.text,
+          resolvePlayerEntryMode(
+            prevEntry,
+            stateLog.length === 2 && oldestLoadedIndex === 0,
+          ),
+          {
+            persistence: {
+              type: "retry-turn",
+              previousEntries: [prevEntry, lastEntry],
+              leadingEntries: [prevEntry],
+            },
+            sessionRevision,
+          },
+        );
+        return;
+      }
+      removeLastLogEntry();
+      if (!prevEntry) {
+        void executeLlmSend(BEGIN_STORY_PROMPT, LogEntryMode.DIRECT, {
+          continueChain: false,
+          persistence: {
+            type: "retry-entry",
+            previousEntry: lastEntry,
+            preserveOnEmptyError: true,
+          },
+          sessionRevision,
+        });
+        return;
+      }
+      void executeLlmSend("", LogEntryMode.CONTINUE, {
+        continueChain: false,
+        persistence: { type: "retry-entry", previousEntry: lastEntry },
+        sessionRevision,
+      });
+    };
+
+    const { log: initialLog, oldestLoadedIndex } = useTaleStore.getState();
+    if (initialLog.length < 2 && oldestLoadedIndex > 0) {
+      void ensureLogEntriesLoaded(2).then(runRetry);
       return;
     }
-    console.warn("Cannot retry, log state is not as expected.");
-  }, [loading, saving, taleId, executeLlmSend, removeLastLogEntry, randomSeed]);
+    runRetry();
+  }, [
+    loading,
+    saving,
+    taleId,
+    narratorConfig,
+    executeLlmSend,
+    removeLastLogEntry,
+    randomSeed,
+  ]);
 
   const handleUndo = useCallback(() => {
     if (loading || saving || isStoryMemoryBackfilling(taleId)) return;
