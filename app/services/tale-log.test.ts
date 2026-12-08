@@ -6,7 +6,7 @@ vi.mock("@/prompts", () => ({ getActiveStorytellerPrompt: () => "" }));
 
 import { getLogEntries } from "@/repositories/tale.repository";
 import { useTaleStore } from "@/store/useTaleStore";
-import { loadOlderLogEntries } from "./tale-log";
+import { ensureIndexLoaded, loadOlderLogEntries } from "./tale-log";
 
 describe("loading older log entries", () => {
   beforeEach(() => {
@@ -89,5 +89,67 @@ describe("loading older log entries", () => {
     await second;
     expect(useTaleStore.getState().log).toEqual(entries);
     expect(useTaleStore.getState().isLoadingOlderEntries).toBe(false);
+  });
+});
+
+describe("ensureIndexLoaded", () => {
+  const entries = (start: number, count: number): LogEntry[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `e${start + i}`,
+      role: LogEntryRole.GM,
+      text: `Entry ${start + i}`,
+    }));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useTaleStore.setState({
+      id: "tale",
+      log: entries(300, 100),
+      totalLogCount: 400,
+      oldestLoadedIndex: 300,
+      isLoadingOlderEntries: false,
+    });
+    vi.mocked(getLogEntries).mockImplementation(async (_id, start, count) =>
+      entries(start, count),
+    );
+  });
+
+  it("loads every entry from the target to the loaded window in one read", async () => {
+    await expect(ensureIndexLoaded(120)).resolves.toBe(true);
+    expect(getLogEntries).toHaveBeenCalledExactlyOnceWith("tale", 120, 180);
+    const state = useTaleStore.getState();
+    expect(state.oldestLoadedIndex).toBe(120);
+    expect(state.log[0].id).toBe("e120");
+    expect(state.log).toHaveLength(280);
+  });
+
+  it("does nothing when the target is already loaded", async () => {
+    await expect(ensureIndexLoaded(350)).resolves.toBe(true);
+    await expect(ensureIndexLoaded(300)).resolves.toBe(true);
+    expect(getLogEntries).not.toHaveBeenCalled();
+  });
+
+  it("waits for a load already in progress before reading more", async () => {
+    useTaleStore.setState({ isLoadingOlderEntries: true });
+    const loading = ensureIndexLoaded(250);
+    await Promise.resolve();
+    expect(getLogEntries).not.toHaveBeenCalled();
+    useTaleStore.setState({
+      log: [...entries(280, 20), ...useTaleStore.getState().log],
+      oldestLoadedIndex: 280,
+      isLoadingOlderEntries: false,
+    });
+    await expect(loading).resolves.toBe(true);
+    expect(getLogEntries).toHaveBeenCalledExactlyOnceWith("tale", 250, 30);
+  });
+
+  it("stops when another tale opens", async () => {
+    vi.mocked(getLogEntries).mockImplementationOnce(
+      async (_id, start, count) => {
+        useTaleStore.setState({ id: "other", oldestLoadedIndex: 0 });
+        return entries(start, count);
+      },
+    );
+    await expect(ensureIndexLoaded(0)).resolves.toBe(false);
   });
 });

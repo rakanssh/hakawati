@@ -65,3 +65,35 @@ export async function ensureLogEntriesLoaded(minCount: number): Promise<void> {
     await loadOlderLogEntries(needed);
   }
 }
+
+function waitForOlderEntries(): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = useTaleStore.subscribe((state) => {
+      if (!state.isLoadingOlderEntries) {
+        stop();
+        resolve();
+      }
+    });
+    if (!useTaleStore.getState().isLoadingOlderEntries) {
+      stop();
+      resolve();
+    }
+  });
+}
+
+export async function ensureIndexLoaded(targetIndex: number): Promise<boolean> {
+  const taleId = useTaleStore.getState().id;
+  const target = Math.max(0, targetIndex);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const state = useTaleStore.getState();
+    if (state.id !== taleId) return false;
+    if (state.oldestLoadedIndex <= target) return true;
+    if (state.isLoadingOlderEntries) {
+      await waitForOlderEntries();
+    } else {
+      await loadOlderLogEntries(state.oldestLoadedIndex - target);
+    }
+  }
+  const state = useTaleStore.getState();
+  return state.id === taleId && state.oldestLoadedIndex <= target;
+}

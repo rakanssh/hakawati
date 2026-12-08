@@ -133,6 +133,11 @@
   -webkit-box-decoration-break: clone;
 }
 
+::highlight(passage-match) {
+  background-color: color-mix(in oklab, var(--primary) 45%, transparent);
+  color: var(--foreground);
+}
+
 /* ---------- Latest passage ---------- */
 
 :root {

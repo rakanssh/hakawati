@@ -149,6 +149,26 @@ describe("useAndroidBackButton", () => {
     expect(mocks.exit).toHaveBeenCalledExactlyOnceWith(0);
   });
 
+  it("closes the story search bar instead of leaving the page", async () => {
+    window.history.replaceState(null, "", "/play");
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const escapes: string[] = [];
+    const onKeyDown = (event: KeyboardEvent) => escapes.push(event.key);
+    document.addEventListener("keydown", onKeyDown, true);
+    const bar = document.createElement("div");
+    bar.setAttribute("data-tale-search", "");
+    document.body.append(bar);
+    await renderHook();
+
+    pressBack(true);
+    await settle();
+
+    document.removeEventListener("keydown", onKeyDown, true);
+    bar.remove();
+    expect(escapes).toEqual(["Escape"]);
+    expect(back).not.toHaveBeenCalled();
+  });
+
   it("goes back a page away from the home screen without leaving", async () => {
     window.history.replaceState(null, "", "/play");
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});

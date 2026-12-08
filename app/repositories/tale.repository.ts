@@ -1965,6 +1965,37 @@ export async function searchLogEntries(
   });
 }
 
+export async function searchLogText(
+  taleId: string,
+  phrase: string,
+  beforeIndex: number,
+  limit: number,
+): Promise<IndexedLogEntry[]> {
+  const needle = phrase.trim().toLowerCase();
+  if (!needle || beforeIndex <= 0 || limit <= 0) return [];
+  return enqueueLocalOperation(async () => {
+    const db = await getDb();
+    if (!(await hasSplitStorage(db, taleId))) {
+      return (await selectLegacyEntries(db, taleId))
+        .filter(
+          ({ index, entry }) =>
+            index < beforeIndex && entry.text.toLowerCase().includes(needle),
+        )
+        .reverse()
+        .slice(0, limit);
+    }
+    return selectIndexedEntries(
+      db,
+      taleId,
+      `tt.entry_start_index < ?
+       AND tt.entry_start_index + CAST(entry.key AS INTEGER) < ?
+       AND instr(lower(json_extract(entry.value, '$.text')), ?) > 0`,
+      [beforeIndex, beforeIndex, needle],
+      limit,
+    );
+  });
+}
+
 export async function findLogEntries(
   taleId: string,
   entryIds: string[],

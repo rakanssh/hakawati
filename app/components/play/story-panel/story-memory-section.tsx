@@ -22,8 +22,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { SetupSection } from "@/components/layout/settings/settings-rows";
 import { type IndexedMemoryChapter } from "@/lib/story-memory";
 import { useActiveMemoryChapterCount } from "@/hooks/useActiveMemoryChapterCount";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { countMemoryChapterTokens } from "@/services/llm/contextAssembly";
 import { estimateHistoryBudget } from "@/services/llm/memoryContext";
+import { goToLogEntry } from "@/services/tale-search";
 import {
   clearStoryMemory,
   editMemoryChapter,
@@ -37,6 +39,7 @@ import {
 } from "@/services/story-memory";
 import { usePlayActivityStore } from "@/store/usePlayActivityStore";
 import { useSettingsModalStore } from "@/store/useSettingsModalStore";
+import { useStoryPanelStore } from "@/store/useStoryPanelStore";
 import {
   isModelRoleConfigured,
   useSettingsStore,
@@ -63,9 +66,15 @@ function ChapterCard({
   taleId: string;
 }) {
   const { t } = useLingui();
+  const { isMobilePlatform } = useIsMobile();
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const tokens = countMemoryChapterTokens(chapter.text);
+
+  const goToChapter = () => {
+    if (isMobilePlatform) useStoryPanelStore.getState().setOpen(false);
+    void goToLogEntry({ index: chapter.startIndex, entryId: chapter.fromId });
+  };
 
   const save = async () => {
     if (draft === null) return;
@@ -92,13 +101,18 @@ function ChapterCard({
     <div className="flex flex-col gap-2 rounded-xs border p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-xs font-medium text-foreground">
+          <button
+            type="button"
+            onClick={goToChapter}
+            title={t`Go to this part of the story`}
+            className="rounded-xs text-xs font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+          >
             {chapter.folded ? (
               <Trans>Earlier</Trans>
             ) : (
               <Trans>Part {partNumber}</Trans>
             )}
-          </span>
+          </button>
           <span className="text-xs text-muted-foreground">
             {t`~${tokens} tokens`}
           </span>

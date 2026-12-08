@@ -1,6 +1,7 @@
 import { HomeIcon, MinusIcon, SquareIcon, XIcon } from "lucide-react";
 import { SettingsButton } from "./settings";
 import { HakawatiButton } from "@/components/assistant/hakawati-button";
+import { TaleSearchButton } from "@/components/play/tale-search-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { Button } from "../ui/button";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -76,7 +77,7 @@ export function Titlebar() {
       className="fixed top-0 left-0 right-0 z-50 h-8 border-b"
     >
       <div data-tauri-drag-region className="titlebar-drag absolute inset-0" />
-      <div className="relative grid grid-cols-[6rem_minmax(0,1fr)_6rem] items-center h-full px-2 select-none pointer-events-none">
+      <div className="relative grid grid-cols-[8rem_minmax(0,1fr)_8rem] items-center h-full px-2 select-none pointer-events-none">
         <div className="titlebar-no-drag pointer-events-auto flex items-center gap-1">
           {isShowButtons && (
             <>
@@ -98,6 +99,9 @@ export function Titlebar() {
               </Tooltip>
               <SettingsButton className={titlebarButtonClass} />
               <HakawatiButton className={titlebarButtonClass} />
+              {isPlayRoute && (
+                <TaleSearchButton className={titlebarButtonClass} />
+              )}
             </>
           )}
         </div>

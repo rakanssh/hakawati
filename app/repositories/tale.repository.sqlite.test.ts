@@ -2265,6 +2265,30 @@ describe("Hakawati storage", () => {
     expect(await searchLogEntries(taleId, "   ", 10)).toEqual([]);
   });
 
+  it("finds a phrase in passages before a point in the story, newest first", async () => {
+    const { searchLogText } = await import("./tale.repository");
+    const taleId = await taleWithStory();
+    const found = await searchLogText(taleId, " the DOCKS ", 4, 10);
+    expect(found.map(({ index, entry }) => [index, entry.id])).toEqual([
+      [3, "p2"],
+      [2, "g2"],
+      [0, "p1"],
+    ]);
+    expect(
+      (await searchLogText(taleId, "docks burn", 4, 10)).map(
+        ({ entry }) => entry.id,
+      ),
+    ).toEqual(["g2"]);
+    expect(
+      (await searchLogText(taleId, "docks", 3, 10)).map(
+        ({ entry }) => entry.id,
+      ),
+    ).toEqual(["g2", "p1"]);
+    expect(await searchLogText(taleId, "docks", 4, 1)).toHaveLength(1);
+    expect(await searchLogText(taleId, "mara docks", 4, 10)).toEqual([]);
+    expect(await searchLogText(taleId, "docks", 0, 10)).toEqual([]);
+  });
+
   it("finds passages' places in the story in one lookup", async () => {
     const { findLogEntries } = await import("./tale.repository");
     const taleId = await taleWithStory();
