@@ -11,6 +11,8 @@ and the app shows it in What's New and Updates.
 
 ## [Unreleased]
 
+## [v1.7.0] - 2026-12-08
+
 ### Added
 
 - Steered Retry lets you guide the next retry with a one-shot note (via Retry ▾, right-click, Ctrl+Shift+R, or long-press / Steer on phones).
