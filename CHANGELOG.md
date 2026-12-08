@@ -13,20 +13,19 @@ and the app shows it in What's New and Updates.
 
 ### Added
 
-- Keyboard shortcuts on the play screen: Alt+1–4 (⌃1–4 on macOS) switch turn modes and Alt+D (⌃D on macOS) toggles Roll.
-- Steered Retry lets you guide the next take with a one-shot note (via Retry ▾, right-click, Ctrl+Shift+R, or long-press / Steer on phones) without adding anything to the story log.
-- Retrying the latest passage keeps previous takes during your play session with a < 1 / 2 > switcher in the passage footer so you can compare and switch back.
-- A steered take shows its writing guidance beside the take switcher.
+- Steered Retry lets you guide the next retry with a one-shot note (via Retry ▾, right-click, Ctrl+Shift+R, or long-press / Steer on phones).
+- Retrying the latest passage now keeps previous takes with a switcher in the passage footer so you can compare and switch back.
 - Story Cards sent with the last turn show an Active badge in the Cards tab.
-- Search the whole story with Ctrl+F (⌘F on macOS) or the search button, then step through matches from newest to oldest. Older passages load as you go.
+- Story-wide search with Ctrl+F (⌘F on macOS).
 - Select a Part in Story compaction to jump to where it starts in the story.
 - Selecting text in the story shows Copy, Story Card and Ask Hakawati.
-- Ideas suggests three next moves, written the way you write your turns. Picking one fills in your turn without sending it.
+- "Ideas" suggests three next moves written the way you write your actions.
+- Sync device limit increased to 5.
 
 ### Changed
 
-- Story Cards trigger only from the last 15 messages and your current turn. Change this with Card trigger range in Settings › Generation.
-- Generate Scenario opens a new scenario with Hakawati beside it to write it with you, instead of a one-shot prompt.
+- Story Cards now trigger only from the last 15 messages by default. Change this with Card trigger range in Settings › Generation.
+- Generate Scenario opens a new scenario with an assistant chat beside it to write it with you, instead of a one-shot prompt.
 - Model prices, context sizes and thinking levels show for more OpenAI-compatible providers, including NanoGPT.
 - More OpenRouter models can turn thinking off with None.
 
