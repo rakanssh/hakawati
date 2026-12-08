@@ -5,12 +5,14 @@ interface PlayActivity {
   narrating: number;
   saving: number;
   assistantWriting: number;
+  speech: number;
 }
 
 export const usePlayActivityStore = create<PlayActivity>(() => ({
   narrating: 0,
   saving: 0,
   assistantWriting: 0,
+  speech: 0,
 }));
 
 export type PlayActivityKind = keyof PlayActivity;

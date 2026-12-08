@@ -3,6 +3,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Tooltip,
   TooltipContent,
+  TooltipShortcut,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
@@ -24,7 +25,7 @@ import {
   useLogControlShortcuts,
 } from "@/components/play/log";
 import { getPlaceholderMessage, type Action } from "@/lib/play-utils";
-import { detectPlatform, Platform } from "@/lib/platform";
+import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { appendTranscriptToInput } from "@/lib/speech-recording";
@@ -34,10 +35,12 @@ import {
   useSpeechInput,
 } from "@/components/speech/speech-input";
 import { ContextUsageMeter } from "@/components/play/context-usage-meter";
+import { beginPlayActivity } from "@/store/usePlayActivityStore";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   useCallback,
   useEffect,
+  useState,
   type Dispatch,
   type SetStateAction,
 } from "react";
@@ -53,7 +56,7 @@ interface PlayInputControlsProps {
   saving: boolean;
   locked?: boolean;
   onContinue: () => void;
-  onRetry: () => void;
+  onRetry: (steerNote?: string) => void;
   onUndo: () => void;
   onRedo: () => void;
 }
@@ -111,13 +114,6 @@ function getModeForShortcutCode(code: string): InputActionMode | null {
     default:
       return null;
   }
-}
-
-function isMacPlatform(): boolean {
-  return (
-    detectPlatform() === Platform.MACOS ||
-    (typeof navigator !== "undefined" && /mac/i.test(navigator.platform))
-  );
 }
 
 function formatAltShortcut(key: string, isMac: boolean): string {
@@ -231,6 +227,12 @@ export function PlayInputControls({
   } satisfies Record<InputActionMode, string>;
 
   const composerControlsLocked = speechRecorder.status !== "idle";
+  useEffect(() => {
+    if (!composerControlsLocked) return;
+    return beginPlayActivity("speech");
+  }, [composerControlsLocked]);
+  const [steerRetryOpen, setSteerRetryOpen] = useState(false);
+  const openSteerRetry = useCallback(() => setSteerRetryOpen(true), []);
   const selectMode = useCallback(
     (mode: InputActionMode) => {
       setAction({
@@ -257,10 +259,11 @@ export function PlayInputControls({
     handleUndo: onUndo,
     handleRedo: onRedo,
     handleRetry: onRetry,
+    onOpenSteerRetry: openSteerRetry,
     handleStop: onStop,
     loading,
     saving,
-    disabled: locked,
+    disabled: locked || composerControlsLocked,
   });
   useComposerShortcuts({
     onSelectMode: selectMode,
@@ -289,47 +292,55 @@ export function PlayInputControls({
         const iconOnly = isMobilePlatform && !active;
 
         return (
-          <button
-            key={mode}
-            type="button"
-            data-composer-tab=""
-            data-active={active ? "" : undefined}
-            aria-pressed={active}
-            aria-label={label}
-            aria-keyshortcuts={`Alt+${shortcutKey}`}
-            title={isMobilePlatform ? label : `${label} (${shortcutHint})`}
-            onMouseDown={keepTypingFocus}
-            onClick={() => selectMode(mode)}
-            className={cn(
-              "flex shrink-0 items-center justify-center gap-1.5 rounded-t-xs border border-b-0 font-medium transition-colors",
-              active
-                ? cn(
-                    "relative z-10 -mb-px border-border/75 bg-[var(--composer-background)] font-semibold",
-                    ACTION_MODE_TAB_COLORS[mode],
-                  )
-                : "border-transparent bg-background/60 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-              isMobilePlatform
-                ? active
-                  ? "h-10 px-3 landscape:h-8"
-                  : "h-9 w-10 landscape:h-7"
-                : active
-                  ? "h-10 px-4"
-                  : "h-9 px-3.5",
-            )}
-          >
-            <Icon className="size-[1.125rem]" />
-            {!iconOnly && (
-              <span
-                className={
+          <Tooltip key={mode}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                data-composer-tab=""
+                data-active={active ? "" : undefined}
+                aria-pressed={active}
+                aria-label={label}
+                aria-keyshortcuts={`Alt+${shortcutKey}`}
+                onMouseDown={keepTypingFocus}
+                onClick={() => selectMode(mode)}
+                className={cn(
+                  "flex shrink-0 items-center justify-center gap-1.5 rounded-t-xs border border-b-0 font-medium transition-colors",
                   active
-                    ? "composer-tab-active-label"
-                    : "composer-command-label"
-                }
+                    ? cn(
+                        "relative z-10 -mb-px border-border/75 bg-[var(--composer-background)] font-semibold",
+                        ACTION_MODE_TAB_COLORS[mode],
+                      )
+                    : "border-transparent bg-background/60 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                  isMobilePlatform
+                    ? active
+                      ? "h-10 px-3 landscape:h-8"
+                      : "h-9 w-10 landscape:h-7"
+                    : active
+                      ? "h-10 px-4"
+                      : "h-9 px-3.5",
+                )}
               >
-                {label}
-              </span>
-            )}
-          </button>
+                <Icon className="size-[1.125rem]" />
+                {!iconOnly && (
+                  <span
+                    className={
+                      active
+                        ? "composer-tab-active-label"
+                        : "composer-command-label"
+                    }
+                  >
+                    {label}
+                  </span>
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              {label}
+              {!isMobilePlatform && (
+                <TooltipShortcut>{shortcutHint}</TooltipShortcut>
+              )}
+            </TooltipContent>
+          </Tooltip>
         );
       })}
     </div>
@@ -372,9 +383,7 @@ export function PlayInputControls({
         <TooltipContent side="top">
           <Trans>Roll a dice</Trans>
           {!isMobilePlatform && (
-            <span dir="ltr" className="ms-2 opacity-70">
-              {rollShortcutHint}
-            </span>
+            <TooltipShortcut>{rollShortcutHint}</TooltipShortcut>
           )}
         </TooltipContent>
       </Tooltip>
@@ -476,9 +485,11 @@ export function PlayInputControls({
           handleRetry={onRetry}
           loading={loading}
           saving={saving}
-          disabled={locked}
+          disabled={locked || composerControlsLocked}
           showLabel={!isMobilePlatform}
           className={buttonClass}
+          steerOpen={steerRetryOpen}
+          onSteerOpenChange={setSteerRetryOpen}
         />
         <RedoControl
           handleRedo={onRedo}

@@ -11,6 +11,7 @@ beforeEach(() =>
     narrating: 0,
     saving: 0,
     assistantWriting: 0,
+    speech: 0,
   }),
 );
 

@@ -66,4 +66,24 @@ function TooltipContent({
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+function TooltipShortcut({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span dir="ltr" className={cn("ms-2 opacity-70", className)}>
+      {children}
+    </span>
+  );
+}
+
+export {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  TooltipShortcut,
+  TooltipProvider,
+};

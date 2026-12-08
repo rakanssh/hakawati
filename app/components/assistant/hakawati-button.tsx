@@ -11,6 +11,7 @@ import { FezIcon } from "@/components/ui/fez-icon";
 import {
   Tooltip,
   TooltipContent,
+  TooltipShortcut,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { HAKAWATI_SHORTCUT } from "@/hooks/useHakawatiShortcut";
@@ -60,7 +61,7 @@ export function HakawatiButton({
       </TooltipTrigger>
       <TooltipContent side="bottom">
         <Trans>Hakawati</Trans>
-        <span className="ms-2 opacity-70">{HAKAWATI_SHORTCUT}</span>
+        <TooltipShortcut>{HAKAWATI_SHORTCUT}</TooltipShortcut>
       </TooltipContent>
     </Tooltip>
   );

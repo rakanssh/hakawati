@@ -338,6 +338,28 @@ describe("promptBuilder", () => {
       );
       expect(hasContinueNote).toBe(true);
     });
+
+    it("should inject an ephemeral steerNote into lateMeta without adding it to log", async () => {
+      const result = await buildMessage({
+        log: [],
+        stats: [],
+        inventory: [],
+        lastMessage: { text: "Open the door", mode: LogEntryMode.DO },
+        steerNote: "Keep it shorter and raise the tension.",
+        storyCards: [],
+        model: createMockModel(),
+        gameMode: GameMode.STORY_TELLER,
+      });
+
+      const steerIndex = result.messages.findIndex((msg) =>
+        msg.content.includes(
+          "**Writing Guidance:**\nKeep it shorter and raise the tension.",
+        ),
+      );
+      expect(steerIndex).toBeGreaterThan(0);
+      expect(steerIndex).toBe(result.messages.length - 2);
+      expect(result.messages.at(-1)?.content).toBe("Action: Open the door");
+    });
   });
 
   describe("buildMessage - Story Cards", () => {

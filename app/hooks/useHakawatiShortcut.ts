@@ -1,14 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { detectPlatform, Platform } from "@/lib/platform";
+import { isMacPlatform } from "@/lib/platform";
 import { useAssistantStore } from "@/store/useAssistantStore";
 import { useStoryPanelStore } from "@/store/useStoryPanelStore";
 
-export const HAKAWATI_SHORTCUT =
-  detectPlatform() === Platform.MACOS ||
-  (typeof navigator !== "undefined" && /mac/i.test(navigator.platform))
-    ? "⌘K"
-    : "Ctrl+K";
+export const HAKAWATI_SHORTCUT = isMacPlatform() ? "⌘K" : "Ctrl+K";
 
 const otherDialogOpen = () =>
   [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some(

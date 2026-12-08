@@ -4843,3 +4843,29 @@ msgstr "يطلب نظامك تقليل الحركة، لذا يبدأ المشه
 #: app/data/quickstart-presets.ts:20
 msgid "Zombies"
 msgstr "زومبي"
+
+#: app/components/play/log/log-block-bubble.tsx:198
+msgid "Next take"
+msgstr "النسخة التالية"
+
+#: app/components/play/log/log-block-bubble.tsx:180
+msgid "Previous take"
+msgstr "النسخة السابقة"
+
+#: app/components/play/log/steer-retry-popover.tsx:85
+msgid "Retry with guidance"
+msgstr "إعادة المحاولة بالتوجيه"
+
+#: app/components/play/log/log-block-bubble.tsx:225
+msgid "Steer"
+msgstr "توجيه"
+
+#: app/components/play/log/log-control.tsx:280
+msgid "Steer retry"
+msgstr "توجيه إعادة المحاولة"
+
+#: app/components/play/context-usage-meter.tsx:384
+#: app/components/play/log/steer-retry-popover.tsx:76
+#: app/components/play/log/steer-retry-popover.tsx:77
+msgid "Writing guidance"
+msgstr "توجيه الكتابة"

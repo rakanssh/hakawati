@@ -34,6 +34,7 @@ export interface NarratorContextSnapshot {
     gmPromptTokens: number;
     authorNoteTokens: number;
     continueNoteTokens: number;
+    steerNoteTokens?: number;
     plotTokens: number;
     storyCardsTokens: number;
     memoryTokens: number;

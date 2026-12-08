@@ -55,8 +55,11 @@ export interface TaleStoreType {
   removeStoryCard: (id: string) => void;
   clearStoryCards: () => void;
   addLog: (log: LogEntry) => void;
-  restoreLogEntry: (log: LogEntry) => void;
-  removeLastLogEntry: () => void;
+  restoreLogEntry: (
+    log: LogEntry,
+    options?: { replayActions?: boolean },
+  ) => void;
+  removeLastLogEntry: (options?: { undoActions?: boolean }) => void;
   updateLogEntry: (id: string, updates: Partial<LogEntry>) => void;
   setMemoryChapters: (chapters: IndexedMemoryChapter[]) => void;
   applyMemoryWrites: (
@@ -244,6 +247,35 @@ function appendLogEntry(
   };
 }
 
+function restoreMemoryChapterForEntry(
+  memoryChapters: IndexedMemoryChapter[],
+  nextLog: LogEntry[],
+  oldestLoadedIndex: number,
+  entry: LogEntry,
+): IndexedMemoryChapter[] {
+  const restoredMemory = readMemory(entry);
+  if (!restoredMemory) return memoryChapters;
+
+  const remaining = memoryChapters.filter(
+    (chapter) => chapter.endEntryId !== entry.id,
+  );
+  const endIndex = oldestLoadedIndex + nextLog.length - 1;
+  const fromOffset = nextLog.findIndex(
+    (candidate) => candidate.id === restoredMemory.fromId,
+  );
+  const prev = remaining.at(-1);
+  const startIndex =
+    fromOffset >= 0
+      ? oldestLoadedIndex + fromOffset
+      : prev
+        ? Math.min(prev.endIndex + 1, endIndex)
+        : 0;
+  return [
+    ...remaining,
+    toIndexedChapter(entry.id, endIndex, startIndex, restoredMemory),
+  ].sort((a, b) => a.endIndex - b.endIndex);
+}
+
 export const useTaleStore = create<TaleStoreType>()((set) => ({
   id: uuidv4(),
   loadingTaleId: null,
@@ -338,21 +370,33 @@ export const useTaleStore = create<TaleStoreType>()((set) => ({
         undoStack: [],
       };
     }),
-  restoreLogEntry: (log: LogEntry) =>
+  restoreLogEntry: (log: LogEntry, options?: { replayActions?: boolean }) =>
     set((state) => {
-      const stateChanges = redoEntryActions(state, log);
+      const stateChanges =
+        options?.replayActions === false ? {} : redoEntryActions(state, log);
+      const appended = appendLogEntry(state, log);
+      const memoryChapters = restoreMemoryChapterForEntry(
+        state.memoryChapters,
+        appended.log,
+        appended.oldestLoadedIndex,
+        log,
+      );
 
       return {
         ...stateChanges,
-        ...appendLogEntry(state, log),
+        ...appended,
+        memoryChapters,
         undoStack: [],
       };
     }),
-  removeLastLogEntry: () =>
+  removeLastLogEntry: (options?: { undoActions?: boolean }) =>
     set((state) => {
       const lastEntry = state.log.at(-1);
       if (!lastEntry) return {};
-      const stateChanges = undoEntryActions(state, lastEntry);
+      const stateChanges =
+        options?.undoActions === false
+          ? {}
+          : undoEntryActions(state, lastEntry);
 
       const newTotalLogCount = state.totalLogCount - 1;
 
@@ -589,27 +633,12 @@ export const useTaleStore = create<TaleStoreType>()((set) => ({
         state.oldestLoadedIndex,
         Math.max(0, newTotalLogCount - nextLog.length),
       );
-      const restoredMemory = readMemory(lastUndone);
-      let memoryChapters = state.memoryChapters;
-      if (restoredMemory) {
-        const endIndex = newOldestLoadedIndex + nextLog.length - 1;
-        const fromOffset = nextLog.findIndex(
-          (entry) => entry.id === restoredMemory.fromId,
-        );
-        const prev = state.memoryChapters.at(-1);
-        const startIndex =
-          fromOffset >= 0
-            ? newOldestLoadedIndex + fromOffset
-            : prev
-              ? Math.min(prev.endIndex + 1, endIndex)
-              : 0;
-        memoryChapters = [
-          ...state.memoryChapters.filter(
-            (chapter) => chapter.endEntryId !== lastUndone.id,
-          ),
-          toIndexedChapter(lastUndone.id, endIndex, startIndex, restoredMemory),
-        ].sort((a, b) => a.endIndex - b.endIndex);
-      }
+      const memoryChapters = restoreMemoryChapterForEntry(
+        state.memoryChapters,
+        nextLog,
+        newOldestLoadedIndex,
+        lastUndone,
+      );
 
       return {
         ...stateChanges,

@@ -60,6 +60,7 @@ export function useLLM() {
     lastMessage: {
       text: string;
       mode: LogEntryMode;
+      steerNote?: string;
     },
     callbacks: {
       onStoryStream: (storyChunk: string) => void;
@@ -97,7 +98,8 @@ export function useLLM() {
         log,
         stats,
         inventory,
-        lastMessage,
+        lastMessage: { text: lastMessage.text, mode: lastMessage.mode },
+        steerNote: lastMessage.steerNote,
         model,
         components,
         storyCards,

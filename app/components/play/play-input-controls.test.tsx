@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action } from "@/lib/play-utils";
 import { LogEntryMode } from "@/types/log.type";
 import type { useSpeechRecorder } from "@/hooks/useSpeechRecorder";
+import { usePlayActivityStore } from "@/store/usePlayActivityStore";
 import { PlayInputControls } from "./play-input-controls";
 
 const speech = vi.hoisted(() => ({
@@ -91,6 +92,7 @@ describe("PlayInputControls while transcribing", () => {
   });
 
   it("cancels the transcription with Escape", () => {
+    expect(usePlayActivityStore.getState().speech).toBe(1);
     act(() => {
       globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
@@ -437,30 +439,156 @@ describe("PlayInputControls keyboard shortcuts", () => {
   });
 
   it("exposes shortcut hints and aria-keyshortcuts on desktop controls", () => {
-    renderInteractive();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      renderInteractive();
 
-    const act = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Act"]',
-    );
-    const speak = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Speak"]',
-    );
-    const story = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Story"]',
-    );
-    const direct = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Direct"]',
-    );
-    const roll = container.querySelector<HTMLButtonElement>(
-      'button[data-composer-roll=""]',
-    );
+      const actTab = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Act"]',
+      );
+      const speak = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Speak"]',
+      );
+      const story = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Story"]',
+      );
+      const direct = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Direct"]',
+      );
+      const roll = container.querySelector<HTMLButtonElement>(
+        'button[data-composer-roll=""]',
+      );
+      const retry = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Retry"]',
+      );
 
-    expect(act?.getAttribute("aria-keyshortcuts")).toBe("Alt+1");
-    expect(speak?.getAttribute("aria-keyshortcuts")).toBe("Alt+2");
-    expect(story?.getAttribute("aria-keyshortcuts")).toBe("Alt+3");
-    expect(direct?.getAttribute("aria-keyshortcuts")).toBe("Alt+4");
-    expect(roll?.getAttribute("aria-keyshortcuts")).toBe("Alt+D");
-    expect(act?.title).toMatch(/^Act \((Alt\+1|⌥1)\)$/);
-    expect(direct?.title).toMatch(/^Direct \((Alt\+4|⌥4)\)$/);
+      expect(actTab?.getAttribute("aria-keyshortcuts")).toBe("Alt+1");
+      expect(speak?.getAttribute("aria-keyshortcuts")).toBe("Alt+2");
+      expect(story?.getAttribute("aria-keyshortcuts")).toBe("Alt+3");
+      expect(direct?.getAttribute("aria-keyshortcuts")).toBe("Alt+4");
+      expect(roll?.getAttribute("aria-keyshortcuts")).toBe("Alt+D");
+      expect(actTab?.title).toBe("");
+
+      act(() => {
+        actTab!.focus();
+      });
+      const actTooltip = document.body.querySelector(
+        '[data-slot="tooltip-content"]',
+      );
+      expect(
+        actTooltip?.querySelector('[role="tooltip"]')?.textContent,
+      ).toMatch(/^Act(Alt\+1|⌥1)$/);
+      expect(actTooltip?.querySelector("span.opacity-70")?.textContent).toMatch(
+        /^(Alt\+1|⌥1)$/,
+      );
+
+      act(() => {
+        retry!.focus();
+      });
+      const retryTooltip = document.body.querySelector(
+        '[data-slot="tooltip-content"]',
+      );
+      expect(
+        retryTooltip?.querySelector('[role="tooltip"]')?.textContent,
+      ).toMatch(/^Retry(Ctrl\+R|⌘R)$/);
+      expect(
+        retryTooltip?.querySelector("span.opacity-70")?.textContent,
+      ).toMatch(/^(Ctrl\+R|⌘R)$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps plain Retry 1-click and steers Retry via the split trigger or Ctrl+Shift+R", () => {
+    const onRetry = vi.fn();
+    function Harness() {
+      const [action, setAction] = useState<Action>({
+        type: LogEntryMode.DO,
+        isRolling: false,
+      });
+      const [input, setInput] = useState("");
+      return (
+        <PlayInputControls
+          action={action}
+          setAction={setAction}
+          input={input}
+          setInput={setInput}
+          onSubmit={vi.fn()}
+          loading={false}
+          saving={false}
+          onContinue={vi.fn()}
+          onRetry={onRetry}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+        />
+      );
+    }
+
+    act(() => {
+      root.render(<Harness />);
+    });
+
+    const retryButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Retry"]',
+    )!;
+    act(() => retryButton.click());
+    expect(onRetry).toHaveBeenLastCalledWith();
+
+    // Open steer popover via split chevron trigger and confirm second click closes it.
+    const steerTrigger = container.querySelector<HTMLButtonElement>(
+      'button[data-steer-retry-trigger=""]',
+    )!;
+    const clickTrigger = () => {
+      act(() => {
+        steerTrigger.dispatchEvent(
+          new Event("pointerdown", { bubbles: true, cancelable: true }),
+        );
+        steerTrigger.click();
+      });
+    };
+    clickTrigger();
+    expect(
+      document.body.querySelector('[data-steer-retry-popover=""]'),
+    ).not.toBeNull();
+    clickTrigger();
+    expect(
+      document.body.querySelector('[data-steer-retry-popover=""]'),
+    ).toBeNull();
+
+    // Open via Ctrl+Shift+R and submit custom one-shot guidance.
+    const steerShortcut = pressShortcut(globalThis, {
+      code: "KeyR",
+      key: "R",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(steerShortcut.defaultPrevented).toBe(true);
+
+    const steerInput = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="Writing guidance"]',
+    )!;
+    expect(steerInput).not.toBeNull();
+    const form = steerInput.closest("form")!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      setter.call(steerInput, "Focus on the guard's reaction");
+      steerInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(onRetry).toHaveBeenLastCalledWith("Focus on the guard's reaction");
   });
 });

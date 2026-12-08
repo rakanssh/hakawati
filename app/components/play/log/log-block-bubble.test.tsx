@@ -82,4 +82,29 @@ describe("LogBlockBubble", () => {
       "A stat or item change failed",
     );
   });
+
+  it("renders the passage takes switcher and steer pill in the footer when provided", () => {
+    const container = renderBlock([gm({ id: "gm-2", text: "Second take." })], {
+      passageTakes: {
+        index: 1,
+        count: 3,
+        onPrev: vi.fn(),
+        onNext: vi.fn(),
+      },
+      steerRetry: {
+        onSteer: vi.fn(),
+      },
+    });
+
+    expect(
+      container.querySelector("[data-passage-takes-count]")?.textContent,
+    ).toBe("2 / 3");
+    expect(
+      container.querySelector('button[aria-label="Previous take"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('button[aria-label="Next take"]'),
+    ).not.toBeNull();
+    expect(container.querySelector("[data-passage-steer]")).not.toBeNull();
+  });
 });

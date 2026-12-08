@@ -379,6 +379,11 @@ export const ContextUsageMeter = memo(function ContextUsageMeter({
           label: t`Continue note`,
           tokens: snapshot.sections.continueNoteTokens,
         },
+        {
+          id: "steer",
+          label: t`Writing guidance`,
+          tokens: snapshot.sections.steerNoteTokens ?? 0,
+        },
       ].filter((item) => item.tokens > 0);
       return (
         <div className="ms-5 flex flex-col gap-1 border-s border-border/60 ps-2.5 pb-1.5 pt-0.5 text-[11px] text-muted-foreground">

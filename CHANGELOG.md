@@ -14,6 +14,8 @@ and the app shows it in What's New and Updates.
 ### Added
 
 - Keyboard shortcuts on the play screen: Alt+1–4 (⌥1–4 on macOS) switch turn modes and Alt+D (⌥D on macOS) toggles Roll.
+- Steered Retry lets you guide the next take with a one-shot note (via Retry ▾, right-click, Ctrl+Shift+R, or long-press / Steer on phones) without adding anything to the story log.
+- Retrying the latest passage keeps previous takes during your play session with a < 1 / 2 > switcher in the passage footer so you can compare and switch back.
 
 ### Fixed
 
