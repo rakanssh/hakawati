@@ -8,11 +8,12 @@ import { flushPendingAutoSaves } from "@/lib/pending-auto-saves";
 import { Platform } from "@/lib/platform";
 import { useIsMobile } from "./useIsMobile";
 
-// Radix layers (dialogs, drawers, sheets, menus, popovers, selects) close on Escape.
+// Radix layers (dialogs, drawers, sheets, menus, popovers, selects) and the story search bar close on Escape.
 const OPEN_LAYER_SELECTOR = [
   '[role="dialog"][data-state="open"]',
   '[role="alertdialog"][data-state="open"]',
   "[data-radix-popper-content-wrapper]",
+  "[data-tale-search]",
 ].join(", ");
 
 /**
