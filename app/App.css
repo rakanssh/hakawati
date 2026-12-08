@@ -135,6 +135,13 @@
   }
 }
 
+[data-column-scrollbar] {
+  scrollbar-width: none;
+}
+[data-column-scrollbar]::-webkit-scrollbar {
+  display: none;
+}
+
 @media not (pointer: fine) {
   textarea::-webkit-scrollbar {
     width: 10px;
