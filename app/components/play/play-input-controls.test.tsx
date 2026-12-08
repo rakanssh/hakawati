@@ -439,31 +439,71 @@ describe("PlayInputControls keyboard shortcuts", () => {
   });
 
   it("exposes shortcut hints and aria-keyshortcuts on desktop controls", () => {
-    renderInteractive();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      renderInteractive();
 
-    const act = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Act"]',
-    );
-    const speak = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Speak"]',
-    );
-    const story = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Story"]',
-    );
-    const direct = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Direct"]',
-    );
-    const roll = container.querySelector<HTMLButtonElement>(
-      'button[data-composer-roll=""]',
-    );
+      const actTab = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Act"]',
+      );
+      const speak = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Speak"]',
+      );
+      const story = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Story"]',
+      );
+      const direct = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Direct"]',
+      );
+      const roll = container.querySelector<HTMLButtonElement>(
+        'button[data-composer-roll=""]',
+      );
+      const retry = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Retry"]',
+      );
 
-    expect(act?.getAttribute("aria-keyshortcuts")).toBe("Alt+1");
-    expect(speak?.getAttribute("aria-keyshortcuts")).toBe("Alt+2");
-    expect(story?.getAttribute("aria-keyshortcuts")).toBe("Alt+3");
-    expect(direct?.getAttribute("aria-keyshortcuts")).toBe("Alt+4");
-    expect(roll?.getAttribute("aria-keyshortcuts")).toBe("Alt+D");
-    expect(act?.title).toMatch(/^Act \((Alt\+1|⌥1)\)$/);
-    expect(direct?.title).toMatch(/^Direct \((Alt\+4|⌥4)\)$/);
+      expect(actTab?.getAttribute("aria-keyshortcuts")).toBe("Alt+1");
+      expect(speak?.getAttribute("aria-keyshortcuts")).toBe("Alt+2");
+      expect(story?.getAttribute("aria-keyshortcuts")).toBe("Alt+3");
+      expect(direct?.getAttribute("aria-keyshortcuts")).toBe("Alt+4");
+      expect(roll?.getAttribute("aria-keyshortcuts")).toBe("Alt+D");
+      expect(actTab?.title).toBe("");
+
+      act(() => {
+        actTab!.focus();
+      });
+      const actTooltip = document.body.querySelector(
+        '[data-slot="tooltip-content"]',
+      );
+      expect(
+        actTooltip?.querySelector('[role="tooltip"]')?.textContent,
+      ).toMatch(/^Act(Alt\+1|⌥1)$/);
+      expect(actTooltip?.querySelector("span.opacity-70")?.textContent).toMatch(
+        /^(Alt\+1|⌥1)$/,
+      );
+
+      act(() => {
+        retry!.focus();
+      });
+      const retryTooltip = document.body.querySelector(
+        '[data-slot="tooltip-content"]',
+      );
+      expect(
+        retryTooltip?.querySelector('[role="tooltip"]')?.textContent,
+      ).toMatch(/^Retry(Ctrl\+R|⌘R)$/);
+      expect(
+        retryTooltip?.querySelector("span.opacity-70")?.textContent,
+      ).toMatch(/^(Ctrl\+R|⌘R)$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps plain Retry 1-click and steers Retry via the split trigger or Ctrl+Shift+R", () => {

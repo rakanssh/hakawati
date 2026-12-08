@@ -34,3 +34,10 @@ export function isMobilePlatform(): boolean {
   const platform = detectPlatform();
   return platform === Platform.ANDROID || platform === Platform.IOS;
 }
+
+export function isMacPlatform(): boolean {
+  return (
+    detectPlatform() === Platform.MACOS ||
+    (typeof navigator !== "undefined" && /mac/i.test(navigator.platform))
+  );
+}

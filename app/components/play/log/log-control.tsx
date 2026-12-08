@@ -3,6 +3,7 @@ import { PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
+  TooltipShortcut,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
@@ -14,11 +15,18 @@ import {
 import { useTaleStore } from "@/store/useTaleStore";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { SteerRetryPopover } from "./steer-retry-popover";
 
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE_LIMIT_PX = 10;
+
+const IS_MAC = isMacPlatform();
+const RETRY_SHORTCUT = IS_MAC ? "⌘R" : "Ctrl+R";
+const STEER_RETRY_SHORTCUT = IS_MAC ? "⇧⌘R" : "Ctrl+Shift+R";
+const UNDO_SHORTCUT = IS_MAC ? "⌘Z" : "Ctrl+Z";
+const REDO_SHORTCUT = IS_MAC ? "⇧⌘Z" : "Ctrl+Y";
 
 interface LogControlShortcutProps {
   handleUndo?: () => void;
@@ -253,7 +261,8 @@ export function RetryControl({
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top">
-              <Trans>Retry (Ctrl+R)</Trans>
+              <Trans>Retry</Trans>
+              <TooltipShortcut>{RETRY_SHORTCUT}</TooltipShortcut>
             </TooltipContent>
           </Tooltip>
           {showLabel && (
@@ -279,9 +288,7 @@ export function RetryControl({
               </PopoverTrigger>
               <TooltipContent side="top">
                 <Trans>Steer retry</Trans>
-                <span dir="ltr" className="ms-2 opacity-70">
-                  Ctrl+Shift+R
-                </span>
+                <TooltipShortcut>{STEER_RETRY_SHORTCUT}</TooltipShortcut>
               </TooltipContent>
             </Tooltip>
           )}
@@ -332,7 +339,8 @@ export function UndoControl({
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top">
-        <Trans>Undo (Ctrl+Z)</Trans>
+        <Trans>Undo</Trans>
+        <TooltipShortcut>{UNDO_SHORTCUT}</TooltipShortcut>
       </TooltipContent>
     </Tooltip>
   );
@@ -369,7 +377,8 @@ export function RedoControl({
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top">
-        <Trans>Redo (Ctrl+Y)</Trans>
+        <Trans>Redo</Trans>
+        <TooltipShortcut>{REDO_SHORTCUT}</TooltipShortcut>
       </TooltipContent>
     </Tooltip>
   );
