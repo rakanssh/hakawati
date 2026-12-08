@@ -203,6 +203,13 @@ describe("Home catalog loading layout", () => {
     (
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     ).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
     Object.assign(mocks.catalog, {
       baseUrl: "https://cloud.example",
       enabled: false,
@@ -234,6 +241,7 @@ describe("Home catalog loading layout", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.unstubAllGlobals();
   });
 
   async function render() {

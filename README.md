@@ -114,7 +114,7 @@ twice is only asked once, with answers reused. See [Scenario questions](SCENARIO
 ## Hakawati assistant
 
 The app has a built-in assistant, also called Hakawati, that can do most things
-in the app for you. Open it from the Hakawati tab at the window's edge (the
+in the app for you. Open it from the Hakawati tab beside the page (the
 Hakawati button on phones) or with **Ctrl+K** (**⌘K** on macOS) and ask in
 plain words.
 

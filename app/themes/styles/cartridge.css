@@ -221,7 +221,8 @@
     var(--handle-edge) 0 0 0 var(--foreground);
 }
 
-.theme-cartridge [data-story-panel-handle]:dir(rtl) {
+.theme-cartridge [data-story-panel-handle]:not([data-attached]):dir(rtl),
+.theme-cartridge [data-story-panel-handle][data-attached]:dir(ltr) {
   --handle-edge: 4px;
 }
 
