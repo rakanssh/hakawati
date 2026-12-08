@@ -433,6 +433,67 @@ describe("SettingsCloudSync storage usage", () => {
     view.cleanup();
   });
 
+  it("shows the device limit the server reports", async () => {
+    syncServiceMocks.fetchHostedAccountUsage.mockResolvedValue({
+      storage: { usedBytes: 0, limitBytes: 30 * 1024 * 1024 },
+      devices: { used: 2, limit: 5 },
+    });
+    const view = render();
+    await flush();
+
+    const manage = [...document.body.querySelectorAll("button")].find(
+      (button) => button.textContent?.startsWith("Devices"),
+    );
+    if (!manage) throw new Error("Devices did not render");
+    expect(manage.textContent).toContain("2 of 5");
+    act(() => {
+      manage.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await flush();
+
+    expect(document.body.textContent).toContain("2 of 5");
+
+    view.cleanup();
+  });
+
+  it("waits for account usage before showing the device limit", async () => {
+    syncServiceMocks.fetchHostedAccountUsage.mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const view = render();
+    await flush();
+
+    const manage = [...document.body.querySelectorAll("button")].find(
+      (button) => button.textContent?.startsWith("Devices"),
+    );
+    if (!manage) throw new Error("Devices did not render");
+    expect(manage.textContent).not.toContain(" of ");
+
+    view.cleanup();
+  });
+
+  it("reads the device limit while sync is off at the device limit", async () => {
+    syncRepoMocks.getSyncProfile.mockResolvedValue({
+      enabled: false,
+      disabledReason: "device_limit",
+    });
+    syncServiceMocks.fetchHostedAccountUsage.mockResolvedValue({
+      storage: { usedBytes: 0, limitBytes: 30 * 1024 * 1024 },
+      devices: { used: 2, limit: 5 },
+    });
+    const view = render();
+    await flush();
+
+    expect(syncServiceMocks.fetchHostedAccountUsage).toHaveBeenCalled();
+    const manage = [...document.body.querySelectorAll("button")].find(
+      (button) => button.textContent?.startsWith("Devices"),
+    );
+    if (!manage) throw new Error("Devices did not render");
+    expect(manage.textContent).toContain("2 of 5");
+
+    view.cleanup();
+  });
+
   it("unregisters another hosted device and refreshes the list", async () => {
     syncServiceMocks.listHostedDevices
       .mockResolvedValueOnce([

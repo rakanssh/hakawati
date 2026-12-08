@@ -20,6 +20,7 @@ and the app shows it in What's New and Updates.
 ### Fixed
 
 - Retry and Continue now work even when there is no player turn ahead of the narrator, such as on an empty tale, a standalone opening, or after undoing a reply.
+- The Devices count in Cloud Sync shows the hosted service's current device limit.
 
 ## [v1.6.0] - 2026-11-29
 
