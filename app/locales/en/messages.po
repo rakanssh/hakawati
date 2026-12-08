@@ -535,8 +535,8 @@ msgid "Block publisher"
 msgstr "Block publisher"
 
 #: app/themes/registry.ts:57
-msgid "Brass Night"
-msgstr "Brass Night"
+msgid "Jawsaq"
+msgstr "Jawsaq"
 
 #: app/pages/home/home.tsx:762
 msgid "Browse scenarios"

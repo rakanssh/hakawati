@@ -224,7 +224,7 @@ describe("Prompting", () => {
 describe("Appearance", () => {
   it("changes sizes, the latest-passage highlight, thinking, and direction", async () => {
     await render("appearance");
-    expect(document.body.textContent).toContain("Brass Night");
+    expect(document.body.textContent).toContain("Jawsaq");
 
     const textSize = document.querySelector('[aria-label="Text size"]')!;
     await click(
@@ -297,7 +297,7 @@ describe("Appearance", () => {
 
   it("opens the theme gallery", async () => {
     await render("appearance");
-    await click(buttonStartingWith("ThemeBrass Night"));
+    await click(buttonStartingWith("ThemeJawsaq"));
     expect(title()).toBe("Theme");
     expect(
       document.querySelector('[role="radiogroup"][aria-label="Theme"]'),

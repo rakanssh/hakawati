@@ -114,8 +114,9 @@ twice is only asked once, with answers reused. See [Scenario questions](SCENARIO
 ## Hakawati assistant
 
 The app has a built-in assistant, also called Hakawati, that can do most things
-in the app for you. Open it with the Hakawati button or **Ctrl+K** (**⌘K** on
-macOS) and ask in plain words.
+in the app for you. Open it from the Hakawati tab beside the page (the
+Hakawati button on phones) or with **Ctrl+K** (**⌘K** on macOS) and ask in
+plain words.
 
 It'll use tool-calling to read your scenarios, tales, edit them, make story cards,
 and do pretty much anything other than playing the game.

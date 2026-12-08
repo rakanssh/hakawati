@@ -535,8 +535,8 @@ msgid "Block publisher"
 msgstr "حظر الناشر"
 
 #: app/themes/registry.ts:57
-msgid "Brass Night"
-msgstr "ليلة نحاسية"
+msgid "Jawsaq"
+msgstr "الجوسق"
 
 #: app/pages/home/home.tsx:762
 msgid "Browse scenarios"

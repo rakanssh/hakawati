@@ -75,7 +75,43 @@ type ShelfProps = {
   children: React.ReactNode;
 };
 
+function useShelfFades(viewportRef: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const row = viewport?.firstElementChild;
+    if (!viewport || !row) return;
+    const update = () => {
+      const scrolled = Math.abs(viewport.scrollLeft);
+      const rest = viewport.scrollWidth - viewport.clientWidth - scrolled;
+      const rtl = getComputedStyle(viewport).direction === "rtl";
+      const [left, right] = rtl ? [rest, scrolled] : [scrolled, rest];
+      viewport.style.setProperty(
+        "--shelf-fade-left",
+        left > 1 ? "3rem" : "0px",
+      );
+      viewport.style.setProperty(
+        "--shelf-fade-right",
+        right > 1 ? "3rem" : "0px",
+      );
+    };
+    update();
+    const resize = new ResizeObserver(update);
+    resize.observe(viewport);
+    const mutations = new MutationObserver(update);
+    mutations.observe(row, { childList: true, subtree: true });
+    viewport.addEventListener("scroll", update, { passive: true });
+    return () => {
+      resize.disconnect();
+      mutations.disconnect();
+      viewport.removeEventListener("scroll", update);
+    };
+  }, [viewportRef]);
+}
+
 function Shelf({ title, action, children }: ShelfProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  useShelfFades(viewportRef);
+
   return (
     <section className="min-w-0">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -86,7 +122,12 @@ function Shelf({ title, action, children }: ShelfProps) {
           {action}
         </div>
       </div>
-      <ScrollArea scrollbars="horizontal" className="w-full">
+      <ScrollArea
+        scrollbars="horizontal"
+        className="w-full"
+        viewportRef={viewportRef}
+        viewportClassName="[mask-image:linear-gradient(to_right,transparent,#000_var(--shelf-fade-left,0px),#000_calc(100%-var(--shelf-fade-right,0px)),transparent)]"
+      >
         <div className="flex snap-x gap-4 pb-3">{children}</div>
       </ScrollArea>
     </section>

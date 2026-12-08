@@ -54,7 +54,7 @@ export const themes: readonly ThemeDefinition[] = [
   {
     id: "brass-night",
     mode: "dark",
-    name: msg`Brass Night`,
+    name: msg`Jawsaq`,
     description: msg`Deep teal, cream and brass, set in classic book type.`,
     fonts: ["Cinzel:wght@500;600", "EB+Garamond:ital,wght@0,400;0,500;1,400"],
     nameFont: '"Cinzel", Georgia, serif',
