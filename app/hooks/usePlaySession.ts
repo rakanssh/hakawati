@@ -67,6 +67,7 @@ interface UsePlaySessionReturn {
 
 type RetryTakeSeed = {
   priorTakes: LogEntry[];
+  notes: Record<string, string>;
 };
 
 type ExecuteLlmSendOptions = {
@@ -608,8 +609,8 @@ export function usePlaySession(
           });
         };
 
+        const trimmedSteer = options.steerNote?.trim();
         try {
-          const trimmedSteer = options.steerNote?.trim();
           const payload = trimmedSteer
             ? { text: payloadText, mode, steerNote: trimmedSteer }
             : { text: payloadText, mode };
@@ -714,14 +715,15 @@ export function usePlaySession(
           if (result === "missing") return null;
           if (isCurrentSession()) {
             if (options.retryTakes && hasVisibleGeneratedText(finalGmEntry)) {
-              const nextTakes = [
-                ...options.retryTakes.priorTakes,
-                cloneLogEntry(finalGmEntry!),
-              ];
+              const take = cloneLogEntry(finalGmEntry!);
+              const nextTakes = [...options.retryTakes.priorTakes, take];
               usePassageTakesStore.getState().setTakes({
                 taleId,
                 takes: nextTakes,
                 activeIndex: nextTakes.length - 1,
+                notes: trimmedSteer
+                  ? { ...options.retryTakes.notes, [take.id]: trimmedSteer }
+                  : options.retryTakes.notes,
               });
             } else {
               usePassageTakesStore.getState().clearTakes();
@@ -1038,11 +1040,13 @@ export function usePlaySession(
               priorTakes: existing.takes.map((take, idx) =>
                 idx === existing.activeIndex ? cloneLogEntry(lastEntry) : take,
               ),
+              notes: existing.notes,
             };
           }
           if (!hasVisibleGeneratedText(lastEntry)) return undefined;
           return {
             priorTakes: [cloneLogEntry(lastEntry)],
+            notes: {},
           };
         };
 
@@ -1200,6 +1204,7 @@ export function usePlaySession(
               taleId,
               takes: latest.takes.map(stripActionState),
               activeIndex: latest.activeIndex,
+              notes: latest.notes,
             });
           }
         }

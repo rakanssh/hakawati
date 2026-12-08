@@ -14,7 +14,10 @@ import {
 } from "@/lib/play-utils";
 import { useActiveMemoryChapterCount } from "@/hooks/useActiveMemoryChapterCount";
 import { useSettingsStore, useTaleStore } from "@/store";
-import { usePassageTakesStore } from "@/store/usePassageTakesStore";
+import {
+  activeTakeNote,
+  usePassageTakesStore,
+} from "@/store/usePassageTakesStore";
 import { useStoryPanelStore } from "@/store/useStoryPanelStore";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -191,6 +194,7 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
                     ? {
                         index: activeTakes.activeIndex,
                         count: activeTakes.takes.length,
+                        note: activeTakeNote(activeTakes),
                         disabled: actionsDisabled,
                         onPrev: () => onSelectTake(activeTakes.activeIndex - 1),
                         onNext: () => onSelectTake(activeTakes.activeIndex + 1),
