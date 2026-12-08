@@ -41,6 +41,7 @@ export function useAppChangeLabel() {
         : isThemeId(String(value))
           ? _(getTheme(value as never).name)
           : String(value);
+    if (key === "storyCardScanDepth" && value === "all") return t`All`;
     if (key === "language") return LOCALES[value as Locale] ?? String(value);
     if (key === "font")
       return (

@@ -94,9 +94,11 @@ export function assembleStoryContext(
     isNarrator: boolean;
   },
 ): AssembleContextMessagesResult {
-  const effectiveParams: AssembleContextMessagesParams = source.isNarrator
-    ? { ...params, includeBreakdown: true }
-    : params;
+  const effectiveParams: AssembleContextMessagesParams = {
+    ...params,
+    cardScanDepth: useSettingsStore.getState().storyCardScanDepth,
+    ...(source.isNarrator ? { includeBreakdown: true } : {}),
+  };
   if (!storyMemoryEnabled()) return assembleContextMessages(effectiveParams);
 
   const result = assembleContextMessages({

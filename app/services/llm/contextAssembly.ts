@@ -24,6 +24,7 @@ type MergedMessage = {
   content: string;
   chainKey?: string;
   firstEntry: LogEntry;
+  entries: LogEntry[];
 };
 
 export interface StoryMemoryContextOptions {
@@ -76,6 +77,7 @@ export interface AssembleContextMessagesParams {
   currentText?: string;
   promptBudget: number;
   includeLogEntry?: (entry: LogEntry) => boolean;
+  cardScanDepth?: number | null;
   onRequiredTokensExceeded?: (requiredTokens: number) => void;
   onRequiredWithPinnedExceeded?: (requiredTokens: number) => void;
   onNoHistoryIncluded?: () => void;
@@ -312,12 +314,14 @@ function mergeLogEntries(log: readonly LogEntry[]): MergedMessage[] {
 
       if (last && last.role === "assistant" && last.chainKey === chainKey) {
         last.content += content;
+        last.entries.push(entry);
       } else {
         merged.push({
           role: "assistant",
           content,
           chainKey,
           firstEntry: entry,
+          entries: [entry],
         });
       }
     } else {
@@ -325,6 +329,7 @@ function mergeLogEntries(log: readonly LogEntry[]): MergedMessage[] {
         role: "user",
         content: injectMode(entry.text, entry.mode),
         firstEntry: entry,
+        entries: [entry],
       });
     }
   }
@@ -398,6 +403,29 @@ interface BaseCards {
   triggeredCards: StoryCard[];
   triggeredStoryBookTokens: number;
   storyBookTokens: number;
+  cardScanEntries: ReadonlySet<LogEntry> | null;
+}
+
+function selectCardScanEntries(
+  params: AssembleContextMessagesParams,
+): ReadonlySet<LogEntry> | null {
+  const { log, includeLogEntry, cardScanDepth } = params;
+  if (cardScanDepth == null) return null;
+  const merged = mergeLogEntries(
+    includeLogEntry ? log.filter(includeLogEntry) : log,
+  );
+  const entries = new Set<LogEntry>();
+  let remaining = Math.max(0, Math.floor(cardScanDepth));
+  for (let i = merged.length - 1; i >= 0 && remaining > 0; i -= 1) {
+    if (isEmptyMergedMessage(merged[i])) continue;
+    merged[i].entries.forEach((entry) => entries.add(entry));
+    remaining -= 1;
+  }
+  return entries;
+}
+
+function scansForCards(base: BaseCards, entry: LogEntry): boolean {
+  return base.cardScanEntries?.has(entry) ?? true;
 }
 
 function selectBaseCards(params: AssembleContextMessagesParams): BaseCards {
@@ -462,6 +490,7 @@ function selectBaseCards(params: AssembleContextMessagesParams): BaseCards {
     triggeredCards,
     triggeredStoryBookTokens,
     storyBookTokens: pinnedStoryBookTokens + triggeredStoryBookTokens,
+    cardScanEntries: selectCardScanEntries(params),
   };
 }
 
@@ -647,11 +676,9 @@ function assembleWholeHistory(
     totalVerbatimTokens += messageTokens;
     if (hitTokenLimit) continue;
 
-    const matchedCards = collectCardsForText(
-      message.content,
-      storyCards,
-      pinnedCardIds,
-    );
+    const matchedCards = scansForCards(base, message.firstEntry)
+      ? collectCardsForText(message.content, storyCards, pinnedCardIds)
+      : [];
     const newCards = matchedCards.filter(
       (card) => !triggeredCardIds.has(card.id),
     );
@@ -846,6 +873,7 @@ function expandFittingChapters(
       const unit = toEntryUnit(entry);
       if (isEmptyEntryUnit(unit)) continue;
       verbatimTokens += countUnitTokens(unit) + (verbatimTokens > 0 ? 1 : 0);
+      if (!scansForCards(base, entry)) continue;
       const newCards = collectCardsForText(
         unit.content,
         storyCards,
@@ -980,15 +1008,15 @@ function assembleWithMemory(
   const reserve = Math.min(memoryCap, availableMemoryTokens);
 
   const admitVerbatimWithCards = (
-    text: string,
+    unit: EntryUnit,
     historyTokens: number,
     limit: number,
   ) => {
-    const newCards = collectCardsForText(
-      text,
-      storyCards,
-      pinnedCardIds,
-    ).filter((card) => !triggeredCardIds.has(card.id));
+    const newCards = scansForCards(base, unit.entry)
+      ? collectCardsForText(unit.content, storyCards, pinnedCardIds).filter(
+          (card) => !triggeredCardIds.has(card.id),
+        )
+      : [];
     let candidateTriggeredCards = triggeredCards;
     let nextTriggeredTokens = triggeredStoryBookTokens;
     if (newCards.length > 0) {
@@ -1034,7 +1062,7 @@ function assembleWithMemory(
       const stepTokens = tokens + (selectedVerbatim.length > 0 ? 1 : 0);
       if (
         !admitVerbatimWithCards(
-          unit.content,
+          unit,
           verbatimTokens + memoryTokens + stepTokens,
           limit,
         )

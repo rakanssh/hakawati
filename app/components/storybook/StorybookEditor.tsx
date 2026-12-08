@@ -40,6 +40,7 @@ export type StorybookEditorProps = {
   onAdd: (input: StoryCardInput) => void;
   onUpdate: (id: string, update: Partial<StoryCard>) => void;
   onRemove: (id: string) => void;
+  activeCardIds?: ReadonlySet<string>;
 };
 
 type EntryFormData = {
@@ -56,6 +57,7 @@ export function StorybookEditor({
   onAdd,
   onUpdate,
   onRemove,
+  activeCardIds,
 }: StorybookEditorProps): React.JSX.Element {
   const { t } = useLingui();
   const CATEGORY_OPTIONS = [
@@ -252,6 +254,7 @@ export function StorybookEditor({
               onRemove={onRemove}
               onPin={handlePin}
               onEdit={handleOpenDialog}
+              active={activeCardIds?.has(entry.id)}
             />
           ))}
         </div>

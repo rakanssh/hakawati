@@ -12,7 +12,10 @@ import {
 } from "@/prompts";
 import { setAppLanguage } from "@/services/language";
 import type { SettingsTab } from "@/store/useSettingsModalStore";
-import { useSettingsStore } from "@/store/useSettingsStore";
+import {
+  DEFAULT_STORY_CARD_SCAN_DEPTH,
+  useSettingsStore,
+} from "@/store/useSettingsStore";
 import { DEFAULT_THEME, useThemeStore } from "@/store/useThemeStore";
 import { THEME_FONT, THEME_IDS, type ThemeScenery } from "@/themes/registry";
 import {
@@ -366,6 +369,23 @@ export const APP_SETTINGS: Record<string, SettingEntry> = {
     parse: (input) => (input === null ? true : boolean("storyMemory")(input)),
     accepts:
       "true or false: summarize older stretches of the story once they no longer fit the context window",
+  },
+  storyCardScanDepth: {
+    label: msg`Card trigger range`,
+    tab: "generation",
+    read: () => settings().storyCardScanDepth ?? "all",
+    apply: (value) =>
+      settings().setStoryCardScanDepth(
+        value === "all" ? null : (value as number),
+      ),
+    parse: (input) =>
+      input === null
+        ? DEFAULT_STORY_CARD_SCAN_DEPTH
+        : typeof input === "string" && squash(input) === "all"
+          ? "all"
+          : number("storyCardScanDepth", 1, 1000, { integer: true })(input),
+    accepts:
+      'how many recent messages are checked for Story Card triggers: a whole number, or "all"',
   },
   temperature: sampling("temperature", msg`Temperature`, 0, 2),
   topP: sampling("topP", msg`Top P`, 0, 1),

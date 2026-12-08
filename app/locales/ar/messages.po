@@ -4869,3 +4869,16 @@ msgstr "توجيه إعادة المحاولة"
 #: app/components/play/log/steer-retry-popover.tsx:77
 msgid "Writing guidance"
 msgstr "توجيه الكتابة"
+
+#: app/components/storybook/StoryCard.tsx:94
+msgid "Active"
+msgstr "نشطة"
+
+#: app/components/layout/settings/model.tsx:264
+#: app/services/assistant/app-settings.ts:374
+msgid "Card trigger range"
+msgstr "نطاق تفعيل البطاقات"
+
+#: app/components/layout/settings/model.tsx:254
+msgid "Recent messages checked for card triggers"
+msgstr "الرسائل الأخيرة التي تُفحص بحثًا عن محفزات البطاقات"

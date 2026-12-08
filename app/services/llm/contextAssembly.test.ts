@@ -723,6 +723,40 @@ describe("assembleContextMessages", () => {
       expect(storyBook).not.toContain("Retired postman next door.");
     });
 
+    it("limits card triggers to recent verbatim messages alongside memory chapters", () => {
+      const lore = (id: string, trigger: string): StoryCard => ({
+        id,
+        title: id,
+        content: `Lore for ${id}.`,
+        triggers: [trigger],
+        category: StorybookCategory.CHARACTER,
+        isPinned: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      const params = (
+        cardScanDepth: number | null,
+      ): AssembleContextMessagesParams => ({
+        ...request(story(), 260),
+        storyCards: [lore("Nadia", "nadia"), lore("Ledger", "ledger")],
+        cardScanDepth,
+      });
+      const storyBook = (result: { messages: ChatMessage[] }) =>
+        result.messages.find((message) =>
+          message.content.startsWith("**Relevant StoryBook:**"),
+        )?.content ?? "";
+
+      const recent = assemble(params(2));
+      expect(memoryBlock(recent)).toBeDefined();
+      expect(recent.messages).toContainEqual({
+        role: "assistant",
+        content: "Nadia points to the poetry shelf.",
+      });
+      expect(storyBook(recent)).toContain("Lore for Ledger.");
+      expect(storyBook(recent)).not.toContain("Lore for Nadia.");
+      expect(storyBook(assemble(params(3)))).toContain("Lore for Nadia.");
+    });
+
     it("keeps room for memory chapters when recent verbatim would fill the window", () => {
       const log = [
         ...story().slice(0, 4),
@@ -790,6 +824,73 @@ describe("assembleContextMessages", () => {
           historyBudget: tail.memory!.historyBudget,
         }),
       ).toBe(tail.memory!.activeChapterCount);
+    });
+  });
+
+  describe("card scan depth", () => {
+    const card = (id: string, trigger: string): StoryCard => ({
+      id,
+      title: id,
+      content: `Lore for ${id}.`,
+      triggers: [trigger],
+      category: StorybookCategory.CHARACTER,
+      isPinned: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    const request = (
+      cardScanDepth?: number | null,
+    ): AssembleContextMessagesParams => ({
+      log: [
+        player("p0", "I wave to Tariq."),
+        gm("g0", "Tariq waves back from the harbor."),
+        player("p1", "I walk to the bookshop."),
+        gm("g1a", "Nadia looks up ", "chain"),
+        gm("g1b", "from the counter.", "chain"),
+        gm("g2", "..."),
+        player("p2", "I browse the shelves."),
+      ],
+      storyCards: [
+        card("Tariq", "tariq"),
+        card("Nadia", "nadia"),
+        card("Ledger", "ledger"),
+      ],
+      requiredMeta: [{ role: "system", content: "You are a narrator." }],
+      userMessage: { role: "user", content: "Action: I open the ledger." },
+      currentText: "I open the ledger.",
+      promptBudget: 1_000_000,
+      cardScanDepth,
+    });
+    const triggered = (params: AssembleContextMessagesParams) =>
+      assemble(params).messages.find((message) =>
+        message.content.startsWith("**Relevant StoryBook:**"),
+      )?.content ?? "";
+
+    it("triggers cards only from the most recent messages and the current entry", () => {
+      const storyBook = triggered(request(2));
+
+      expect(storyBook).toContain("Lore for Nadia.");
+      expect(storyBook).toContain("Lore for Ledger.");
+      expect(storyBook).not.toContain("Lore for Tariq.");
+    });
+
+    it("scans every message when no depth is set", () => {
+      for (const depth of [undefined, null]) {
+        const storyBook = triggered(request(depth));
+        expect(storyBook).toContain("Lore for Tariq.");
+        expect(storyBook).toContain("Lore for Nadia.");
+      }
+    });
+
+    it("keeps messages outside the scan window in the history", () => {
+      const { messages } = assemble(request(1));
+
+      expect(messages).toContainEqual({
+        role: "assistant",
+        content: "Tariq waves back from the harbor.",
+      });
+      expect(triggered(request(1))).not.toContain("Lore for Nadia.");
+      expect(triggered(request(1))).toContain("Lore for Ledger.");
     });
   });
 

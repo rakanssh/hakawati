@@ -14,6 +14,7 @@ export type StoryCardProps = {
   onRemove: (id: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onEdit?: (entry: StoryCardType) => void;
+  active?: boolean;
 };
 
 const CATEGORY_COLORS: Record<StorybookCategory, string> = {
@@ -34,6 +35,7 @@ export function StoryCard({
   onRemove,
   onPin,
   onEdit,
+  active = false,
 }: StoryCardProps): React.JSX.Element {
   const { t } = useLingui();
 
@@ -74,15 +76,25 @@ export function StoryCard({
               <PinIcon className="size-3 text-primary shrink-0" />
             )}
           </div>
-          <Badge
-            variant="secondary"
-            className={cn(
-              "text-xs h-5 px-1.5",
-              CATEGORY_COLORS[entry.category],
+          <div className="flex flex-wrap items-center gap-1">
+            <Badge
+              variant="secondary"
+              className={cn(
+                "text-xs h-5 px-1.5",
+                CATEGORY_COLORS[entry.category],
+              )}
+            >
+              {getCategoryLabel(entry.category)}
+            </Badge>
+            {active && !entry.isPinned && (
+              <Badge
+                variant="outline"
+                className="h-5 px-1.5 text-xs border-primary/40 text-primary"
+              >
+                {t`Active`}
+              </Badge>
             )}
-          >
-            {getCategoryLabel(entry.category)}
-          </Badge>
+          </div>
         </div>
 
         {/* Actions */}

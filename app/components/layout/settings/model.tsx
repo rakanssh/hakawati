@@ -196,10 +196,12 @@ export default function SettingsModel() {
     maxTokens,
     temperature,
     seed,
+    storyCardScanDepth,
     setContextWindow,
     setMaxTokens,
     setTemperature,
     setSeed,
+    setStoryCardScanDepth,
     randomSeed,
     resetGenerationSettings,
   } = useSettingsStore();
@@ -247,6 +249,23 @@ export default function SettingsModel() {
               />
             </NumberRow>
           )}
+          <NumberRow
+            title={<Trans>Card trigger range</Trans>}
+            detail={<Trans>Recent messages checked for card triggers</Trans>}
+          >
+            <NumberInput
+              min={1}
+              max={1000}
+              step={1}
+              value={storyCardScanDepth}
+              allowNull
+              align="right"
+              placeholder={t`All`}
+              aria-label={t`Card trigger range`}
+              className={fieldClass}
+              onValueCommit={setStoryCardScanDepth}
+            />
+          </NumberRow>
           <StoryMemoryRows />
         </SetupList>
       </SetupSection>
