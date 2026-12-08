@@ -83,11 +83,13 @@ export function ModelPicker({
   role,
   providers,
   onPicked,
+  className,
   listClassName,
 }: {
   role: ModelRole;
   providers: Providers;
   onPicked: () => void;
+  className?: string;
   /** Bounds the list, so it scrolls inside a dropdown. */
   listClassName?: string;
 }) {
@@ -144,7 +146,7 @@ export function ModelPicker({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex gap-2">
         <label className="relative min-w-0 flex-1">
           <SearchIcon

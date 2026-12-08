@@ -229,7 +229,10 @@ export function ModelSelect({ role = "narrator" }: ModelSelectProps) {
               <ChevronsUpDownIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-full p-0 rounded-xs">
+          <PopoverContent
+            collisionPadding={8}
+            className="flex max-h-(--radix-popover-content-available-height) w-full flex-col rounded-xs p-0"
+          >
             <Command>
               <CommandInput
                 placeholder={t`Search model...`}

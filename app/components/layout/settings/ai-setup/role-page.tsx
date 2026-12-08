@@ -145,12 +145,14 @@ function ModelDropdown({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[26rem] max-w-[calc(100vw-2rem)] p-3"
+        collisionPadding={8}
+        className="flex max-h-(--radix-popover-content-available-height) w-[26rem] max-w-[calc(100vw-2rem)] flex-col p-3"
       >
         <ModelPicker
           role={role}
           providers={providers}
           onPicked={() => setOpen(false)}
+          className="min-h-0"
           listClassName="max-h-[min(20rem,45dvh)] overflow-y-auto"
         />
       </PopoverContent>
