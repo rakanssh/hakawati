@@ -249,7 +249,8 @@
   background: transparent;
 }
 
-.theme-orbit [data-composer-roll]:not([aria-pressed="true"]) {
+.theme-orbit [data-composer-roll]:not([aria-pressed="true"]),
+.theme-orbit [data-composer-spark]:not([aria-expanded="true"]) {
   border-color: color-mix(in oklch, var(--orbit-sand) 55%, transparent);
   background: transparent;
   color: var(--orbit-sand);

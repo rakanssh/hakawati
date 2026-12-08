@@ -164,6 +164,20 @@
   }
 }
 
+/* With Ideas beside Roll, the two drop their names first, then the closed tabs,
+   so the tab row stays on one line. */
+@container (max-width: 39rem) {
+  [data-composer-tabs]:has([data-composer-spark]) .composer-side-label {
+    display: none;
+  }
+}
+
+@container (max-width: 33rem) {
+  [data-composer-tabs]:has([data-composer-spark]) .composer-tab-label {
+    display: none;
+  }
+}
+
 /* Only icons fit across a very narrow composer, so the open tab drops its name too. */
 @container (max-width: 15rem) {
   .composer-tab-active-label {

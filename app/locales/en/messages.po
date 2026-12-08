@@ -4910,3 +4910,22 @@ msgstr "Selection"
 #: app/components/play/passage-selection-actions.tsx:208
 msgid "Story Card"
 msgstr "Story Card"
+
+#: app/components/play/spark-ideas.tsx:50
+#: app/components/play/spark-ideas.tsx:81
+#: app/components/play/spark-ideas.tsx:86
+#: app/components/play/spark-ideas.tsx:127
+msgid "Ideas"
+msgstr "Ideas"
+
+#: app/components/play/spark-ideas.tsx:114
+msgid "Getting ideas"
+msgstr "Getting ideas"
+
+#: app/components/play/spark-ideas.tsx:124
+msgid "Couldn't get ideas."
+msgstr "Couldn't get ideas."
+
+#: app/components/play/spark-ideas.tsx:166
+msgid "More ideas"
+msgstr "More ideas"

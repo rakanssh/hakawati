@@ -8,13 +8,10 @@ import {
   LogEntryMode,
   LogEntryRole,
 } from "@/types/log.type";
-import { ReasoningEffort, ResponseMode } from "@/types";
-import {
-  lowerRoleReasoningEffort,
-  resolveModelRole,
-  sendRoleChat,
-} from "@/services/llm";
+import { ResponseMode } from "@/types";
+import { resolveModelRole, sendRoleChat } from "@/services/llm";
 import { injectMode } from "./contextAssembly";
+import { lowestUtilityReasoningEffort } from "./utility-reasoning";
 import { ChatMessage } from "./schema";
 
 export const SUMMARY_OUTPUT_TOKENS = 1500;
@@ -152,23 +149,6 @@ export function buildFoldSummaryMessages(
   ];
 }
 
-// Only step down reasoning effort when the user explicitly configured one;
-// leaving "Model default" untouched avoids strict-routing errors on OpenRouter.
-function safeUtilityReasoningEffort(): ReasoningEffort | undefined {
-  const configured =
-    useSettingsStore.getState().modelRoles.utility.reasoningEffort;
-  if (configured === undefined) return undefined;
-  let lowest: ReasoningEffort | undefined;
-  for (
-    let next = lowerRoleReasoningEffort("utility", configured);
-    next !== undefined && next !== lowest;
-    next = lowerRoleReasoningEffort("utility", next)
-  ) {
-    lowest = next;
-  }
-  return lowest ?? configured;
-}
-
 export async function generateChapterSummary(
   request: ChapterSummaryRequest,
   signal?: AbortSignal,
@@ -182,7 +162,7 @@ export async function generateChapterSummary(
       messages,
       stream: false,
       max_tokens: SUMMARY_OUTPUT_TOKENS,
-      reasoningEffort: safeUtilityReasoningEffort(),
+      reasoningEffort: lowestUtilityReasoningEffort(),
       responseMode: ResponseMode.FREE_FORM,
     },
     signal,
@@ -207,7 +187,7 @@ export async function foldChaptersSummary(
       messages,
       stream: false,
       max_tokens: FOLD_OUTPUT_TOKENS,
-      reasoningEffort: safeUtilityReasoningEffort(),
+      reasoningEffort: lowestUtilityReasoningEffort(),
       responseMode: ResponseMode.FREE_FORM,
     },
     signal,

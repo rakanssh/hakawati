@@ -159,12 +159,32 @@ function storyMemorySummary(request: ChatRequest): Response {
   );
 }
 
+const SPARK_MARKER = "next moves for the player character";
+const SPARK_IDEAS = [
+  [
+    { mode: "act", text: "Pick up the folded note" },
+    { mode: "speak", text: "Who's out there?" },
+    { mode: "act", text: "Blow out the lantern and wait" },
+  ],
+  [
+    { mode: "act", text: "Follow the footsteps into the dark" },
+    { mode: "speak", text: "I know you're listening. Come in." },
+    { mode: "act", text: "Slip the note under the door again" },
+  ],
+];
+
+function sparkIdeas(request: ChatRequest): Response {
+  const more = textOf(request.messages?.at(-1)).includes("earlier ideas");
+  return reply(request, JSON.stringify({ ideas: SPARK_IDEAS[more ? 1 : 0] }));
+}
+
 export function scriptedChatCompletion(request: ChatRequest): Response {
   const isAssistant = request.tools?.some(
     (tool) => tool.function?.name === "list_library",
   );
   if (isAssistant) return assistant(request);
   const user = textOf(request.messages?.at(-1));
+  if (user.includes(SPARK_MARKER)) return sparkIdeas(request);
   if (user.includes(MEMORY_MARKER) || user.includes(FOLD_MARKER)) {
     return storyMemorySummary(request);
   }

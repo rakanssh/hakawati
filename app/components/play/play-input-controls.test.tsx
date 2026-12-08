@@ -1,11 +1,28 @@
-import { act, useState, type ReactNode } from "react";
+import {
+  act,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action } from "@/lib/play-utils";
 import { LogEntryMode } from "@/types/log.type";
 import type { useSpeechRecorder } from "@/hooks/useSpeechRecorder";
 import { usePlayActivityStore } from "@/store/usePlayActivityStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
+import { useTaleStore } from "@/store/useTaleStore";
+import { ApiPreset, ApiType } from "@/types/api.type";
+import { LogEntryRole } from "@/types/log.type";
+import type { SparkIdea } from "@/services/llm/sparkIdeas";
 import { PlayInputControls } from "./play-input-controls";
+
+const sparkMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/services/llm/sparkIdeas", () => ({
+  generateSparkIdeas: sparkMock,
+}));
 
 const speech = vi.hoisted(() => ({
   status: "transcribing" as "idle" | "transcribing",
@@ -590,5 +607,248 @@ describe("PlayInputControls keyboard shortcuts", () => {
       );
     });
     expect(onRetry).toHaveBeenLastCalledWith("Focus on the guard's reaction");
+  });
+});
+
+describe("PlayInputControls Spark", () => {
+  let root: Root;
+  let container: HTMLDivElement;
+  const ideas: SparkIdea[] = [
+    { mode: LogEntryMode.DO, text: "Pick up the note" },
+    { mode: LogEntryMode.SAY, text: "Who's out there?" },
+    { mode: LogEntryMode.DO, text: "Blow out the lantern" },
+  ];
+  const firstPassage = {
+    id: "gm-1",
+    role: LogEntryRole.GM,
+    text: "The lantern flickers.",
+  };
+
+  beforeEach(() => {
+    speech.status = "idle";
+    (
+      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+    sparkMock.mockReset();
+    useTaleStore.setState({ id: "tale-1", log: [firstPassage] });
+    const { modelRoles } = useSettingsStore.getInitialState();
+    useSettingsStore.setState({
+      modelRoles: {
+        ...modelRoles,
+        utility: {
+          ...modelRoles.utility,
+          apiType: ApiType.OPENAI,
+          activePreset: ApiPreset.GENERIC,
+          baseUrl: "https://example.test/v1",
+          apiKey: "",
+          model: { id: "helper-model", name: "Helper" },
+        },
+      },
+    });
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    useSettingsStore.setState(useSettingsStore.getInitialState());
+    useTaleStore.setState(useTaleStore.getInitialState());
+  });
+
+  function renderSpark() {
+    const state = {
+      action: { type: LogEntryMode.DO, isRolling: false } as Action,
+      input: "",
+      setInput: (() => {}) as Dispatch<SetStateAction<string>>,
+    };
+    const onSubmit = vi.fn();
+
+    function Harness() {
+      const [action, setAction] = useState<Action>(state.action);
+      const [input, setInput] = useState("");
+      state.action = action;
+      state.input = input;
+      state.setInput = setInput;
+      return (
+        <PlayInputControls
+          action={action}
+          setAction={setAction}
+          input={input}
+          setInput={setInput}
+          onSubmit={onSubmit}
+          loading={false}
+          saving={false}
+          onContinue={vi.fn()}
+          onRetry={vi.fn()}
+          onUndo={vi.fn()}
+          onRedo={vi.fn()}
+        />
+      );
+    }
+
+    act(() => root.render(<Harness />));
+
+    return {
+      state,
+      onSubmit,
+      sparkButton: () =>
+        container.querySelector<HTMLButtonElement>("[data-composer-spark]"),
+      list: () => container.querySelector("[data-spark-ideas]"),
+      rows: () => [
+        ...container.querySelectorAll<HTMLButtonElement>("[data-spark-idea]"),
+      ],
+      button: (label: string) =>
+        container.querySelector<HTMLButtonElement>(
+          `[data-spark-ideas] button[aria-label="${label}"]`,
+        )!,
+      textarea: () =>
+        container.querySelector<HTMLTextAreaElement>(
+          "textarea[data-composer-input]",
+        )!,
+      type: (value: string) => act(() => state.setInput(value)),
+    };
+  }
+
+  function click(element: HTMLElement) {
+    act(() => element.click());
+  }
+
+  function press(target: HTMLElement, key: string) {
+    act(() => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+  }
+
+  async function settle() {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+
+  it("offers Spark beside Roll with a Utility model, only while the composer is empty", () => {
+    const view = renderSpark();
+    expect(view.sparkButton()?.nextElementSibling).toBe(
+      container.querySelector("[data-composer-roll]"),
+    );
+    expect(view.sparkButton()?.disabled).toBe(false);
+
+    view.type("Open the door");
+    expect(view.sparkButton()?.disabled).toBe(true);
+
+    view.type("");
+    expect(view.sparkButton()?.disabled).toBe(false);
+
+    act(() =>
+      useSettingsStore.setState({
+        modelRoles: useSettingsStore.getInitialState().modelRoles,
+      }),
+    );
+    expect(view.sparkButton()).toBeNull();
+  });
+
+  it("fills the input and mode from a picked idea without sending, and reopens without asking again", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    const view = renderSpark();
+
+    click(view.sparkButton()!);
+    expect(view.list()?.querySelector('[role="status"]')).not.toBeNull();
+    await settle();
+    expect(view.rows().map((row) => row.textContent)).toEqual(
+      ideas.map((idea) => idea.text),
+    );
+
+    click(view.rows()[1]);
+    expect(view.state.action.type).toBe(LogEntryMode.SAY);
+    expect(view.state.input).toBe("Who's out there?");
+    expect(view.list()).toBeNull();
+    expect(view.onSubmit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(view.textarea());
+
+    view.type("");
+    click(view.sparkButton()!);
+    expect(view.rows()).toHaveLength(3);
+    expect(sparkMock).toHaveBeenCalledTimes(1);
+    expect(sparkMock).toHaveBeenCalledWith([], expect.any(AbortSignal));
+  });
+
+  it("asks for different ideas with More ideas, and again after an error", async () => {
+    sparkMock
+      .mockResolvedValueOnce(ideas)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce([{ mode: LogEntryMode.DO, text: "Run" }]);
+    const view = renderSpark();
+
+    click(view.sparkButton()!);
+    await settle();
+    click(view.button("More ideas"));
+    await settle();
+    expect(sparkMock).toHaveBeenLastCalledWith(ideas, expect.any(AbortSignal));
+    expect(view.list()?.textContent).toContain("Couldn't get ideas.");
+
+    click(view.button("More ideas"));
+    await settle();
+    expect(sparkMock).toHaveBeenLastCalledWith(ideas, expect.any(AbortSignal));
+    expect(view.rows().map((row) => row.textContent)).toEqual(["Run"]);
+  });
+
+  it("drops the ideas once the story moves on", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    const view = renderSpark();
+
+    click(view.sparkButton()!);
+    await settle();
+    act(() =>
+      useTaleStore.setState({
+        log: [
+          firstPassage,
+          { id: "gm-2", role: LogEntryRole.GM, text: "A door opens." },
+        ],
+      }),
+    );
+    expect(view.list()).toBeNull();
+
+    click(view.sparkButton()!);
+    expect(sparkMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("picks with the arrow keys and Enter, and closes with Escape", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    const view = renderSpark();
+
+    click(view.sparkButton()!);
+    await settle();
+    const textarea = view.textarea();
+    press(textarea, "ArrowUp");
+    expect(view.rows()[2].hasAttribute("data-highlighted")).toBe(true);
+    press(textarea, "ArrowUp");
+    expect(view.rows()[1].hasAttribute("data-highlighted")).toBe(true);
+    press(textarea, "Enter");
+    expect(view.state.input).toBe("Who's out there?");
+    expect(view.onSubmit).not.toHaveBeenCalled();
+
+    view.type("");
+    click(view.sparkButton()!);
+    press(view.textarea(), "Escape");
+    expect(view.list()).toBeNull();
+  });
+
+  it("cancels a pending request when the player starts typing", () => {
+    let signal: AbortSignal | undefined;
+    sparkMock.mockImplementation((_previous, requestSignal: AbortSignal) => {
+      signal = requestSignal;
+      return new Promise(() => {});
+    });
+    const view = renderSpark();
+
+    click(view.sparkButton()!);
+    expect(signal?.aborted).toBe(false);
+    view.type("Wait");
+    expect(signal?.aborted).toBe(true);
+    expect(view.list()).toBeNull();
   });
 });

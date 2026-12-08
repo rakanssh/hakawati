@@ -12,6 +12,7 @@ export interface ContextBuildParams {
   userMessage: string;
   additionalSystemMessages?: string[];
   maxCompletionTokens?: number;
+  maxPromptTokens?: number;
   includeAuthorNote?: boolean;
 }
 
@@ -34,6 +35,7 @@ export async function buildContext(
     userMessage,
     additionalSystemMessages = [],
     maxCompletionTokens,
+    maxPromptTokens = Infinity,
     includeAuthorNote = true,
   } = params;
 
@@ -46,7 +48,10 @@ export async function buildContext(
     settings.contextWindow,
   );
   const completionMax = maxCompletionTokens ?? Math.max(0, settings.maxTokens);
-  const promptBudget = Math.max(1, contextLimit - completionMax);
+  const promptBudget = Math.max(
+    1,
+    Math.min(contextLimit - completionMax, maxPromptTokens),
+  );
 
   await ensureDesiredLogEntriesLoaded(useTaleStore.getState);
   const taleState = useTaleStore.getState();

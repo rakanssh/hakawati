@@ -113,7 +113,7 @@ export function stripTrailingRoll(text: string): string {
   return text.replace(TRAILING_ROLL_PATTERN, "");
 }
 
-function stripOuterQuotes(text: string): string {
+export function stripOuterQuotes(text: string): string {
   const trimmed = text.trim();
   if (trimmed.length >= 2) {
     const first = trimmed[0];

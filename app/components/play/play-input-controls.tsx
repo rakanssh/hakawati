@@ -35,11 +35,19 @@ import {
   useSpeechInput,
 } from "@/components/speech/speech-input";
 import { ContextUsageMeter } from "@/components/play/context-usage-meter";
+import { SparkButton, SparkIdeaList } from "@/components/play/spark-ideas";
+import { useSparkIdeas } from "@/hooks/useSparkIdeas";
+import type { SparkIdea } from "@/services/llm/sparkIdeas";
+import {
+  isModelRoleConfigured,
+  useSettingsStore,
+} from "@/store/useSettingsStore";
 import { beginPlayActivity } from "@/store/usePlayActivityStore";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -250,6 +258,43 @@ export function PlayInputControls({
     });
   }, [action.isRolling, currentActionMode, loading, setAction]);
   const canStopGeneration = loading && !!onStop;
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const focusInputEndRef = useRef(false);
+  const utilityReady = useSettingsStore((state) =>
+    isModelRoleConfigured(state.modelRoles.utility),
+  );
+  const pickIdea = useCallback(
+    (idea: SparkIdea) => {
+      setAction({ type: idea.mode, isRolling: action.isRolling });
+      setInput(idea.text);
+      focusInputEndRef.current = true;
+    },
+    [action.isRolling, setAction, setInput],
+  );
+  const spark = useSparkIdeas(pickIdea);
+  const closeSpark = spark.close;
+  const canSpark =
+    utilityReady &&
+    !input.trim() &&
+    !loading &&
+    !saving &&
+    !locked &&
+    !composerControlsLocked;
+  useEffect(() => {
+    if (!canSpark) closeSpark();
+  }, [canSpark, closeSpark]);
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!focusInputEndRef.current || !textarea) return;
+    focusInputEndRef.current = false;
+    textarea.focus();
+    textarea.setSelectionRange(input.length, input.length);
+  }, [input]);
+  const toggleSpark = () => {
+    spark.toggle();
+    if (!isMobilePlatform) textareaRef.current?.focus();
+  };
   const composerSurfaceClass = cn(
     "flex min-w-0 overflow-hidden rounded-xs rounded-ss-none border border-border/75 bg-[var(--composer-background)] shadow-lg shadow-background/25 transition-[border-color,box-shadow] focus-within:border-ring/55 focus-within:ring-2 focus-within:ring-ring/18",
     // On phones the box is a single row, so the story keeps the screen.
@@ -326,7 +371,7 @@ export function PlayInputControls({
                     className={
                       active
                         ? "composer-tab-active-label"
-                        : "composer-command-label"
+                        : "composer-command-label composer-tab-label"
                     }
                   >
                     {label}
@@ -376,7 +421,9 @@ export function PlayInputControls({
           >
             <DicesIcon className="size-[1.125rem]" strokeWidth={1.5} />
             {!isMobilePlatform && (
-              <span className="composer-command-label">{t`Roll`}</span>
+              <span className="composer-command-label composer-side-label">
+                {t`Roll`}
+              </span>
             )}
           </button>
         </TooltipTrigger>
@@ -400,11 +447,16 @@ export function PlayInputControls({
 
   const renderTextArea = () => (
     <Textarea
+      ref={textareaRef}
       data-composer-input=""
       placeholder={t(getPlaceholderMessage(action.type))}
       value={input}
       onChange={(e) => setInput(e.target.value)}
       onKeyDown={(e) => {
+        if (spark.handleKeyDown(e)) {
+          e.preventDefault();
+          return;
+        }
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
           if (loading || saving || locked) return;
@@ -422,6 +474,26 @@ export function PlayInputControls({
       aria-label={t`Enter your action`}
     />
   );
+
+  const renderSparkButton = () => (
+    <SparkButton
+      spark={spark}
+      onToggle={toggleSpark}
+      disabled={!canSpark}
+      isMobilePlatform={isMobilePlatform}
+    />
+  );
+
+  // Phones have no room beside the tabs, so the button sits in the empty field.
+  const renderTextField = () =>
+    isMobilePlatform ? (
+      <div className="flex min-w-0 flex-1 items-end">
+        <div className="min-w-0 flex-1">{renderTextArea()}</div>
+        {canSpark && renderSparkButton()}
+      </div>
+    ) : (
+      renderTextArea()
+    );
 
   // With nothing typed, the send button continues the story instead.
   const continuesStory = !canStopGeneration && !input.trim();
@@ -522,7 +594,7 @@ export function PlayInputControls({
         <SpeechActivity recorder={speechRecorder} />
       ) : isMobilePlatform ? (
         <div className="flex min-w-0 flex-1 items-end gap-1">
-          <div className="min-w-0 flex-1">{renderTextArea()}</div>
+          {renderTextField()}
           <div
             className={cn(
               "flex shrink-0 items-center gap-1",
@@ -536,7 +608,7 @@ export function PlayInputControls({
         </div>
       ) : (
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="min-w-0">{renderTextArea()}</div>
+          {renderTextField()}
           <div className="composer-command-controls flex min-w-0 items-center justify-between gap-2">
             {renderHistoryControls()}
             {renderSubmitControls()}
@@ -551,6 +623,9 @@ export function PlayInputControls({
       data-composer-frame=""
       className="composer-command-tier mx-auto w-full max-w-(--play-composer-max)"
     >
+      {canSpark && spark.open && (
+        <SparkIdeaList spark={spark} isMobilePlatform={isMobilePlatform} />
+      )}
       {/* When the tabs and the controls beside them don't fit on one line (large
           UI scale, narrow phone), the controls move to a line above, so the tabs
           stay on the box. */}
@@ -559,8 +634,15 @@ export function PlayInputControls({
         className="flex min-w-0 flex-wrap-reverse items-start justify-between gap-x-2 gap-y-1"
       >
         {renderModeTabs()}
-        <div className="ms-auto flex">
-          {isMobilePlatform ? renderHistoryControls() : renderRollToggle()}
+        <div className="ms-auto flex gap-2">
+          {isMobilePlatform ? (
+            renderHistoryControls()
+          ) : (
+            <>
+              {utilityReady && renderSparkButton()}
+              {renderRollToggle()}
+            </>
+          )}
         </div>
       </div>
       {renderInputSurface()}

@@ -256,6 +256,7 @@
     [data-composer-mic],
     [data-composer-tab],
     [data-composer-roll],
+    [data-composer-spark],
     .sidebar-chip,
     [data-log-meta] [data-slot="badge"],
     [data-log-meta] > button,

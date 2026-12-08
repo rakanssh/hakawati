@@ -67,6 +67,26 @@ Respond ONLY with valid JSON in this exact format:
 }
 Include nothing else in your response.`;
 
+export const SPARK_IDEAS_PROMPT = `You suggest what the player could do next in an interactive story. Read the story so far, then offer three short, different next moves for the player character that fit the latest moment.
+
+Each idea is one of:
+- "act": something the player character does, written as a short command, such as "Flash the lamp back at the ship".
+- "speak": the exact words the player character says aloud, without quotation marks.
+
+Make them varied: include at least one "speak" idea and at least one bolder or unexpected move; the rest can be natural or cautious.
+Keep each idea under ten words. Never decide what other characters do or how the world responds.
+Write in the same language as the story.
+
+Respond ONLY with valid JSON in this exact format:
+{
+  "ideas": [
+    { "mode": "act", "text": "..." },
+    { "mode": "speak", "text": "..." },
+    { "mode": "act", "text": "..." }
+  ]
+}
+Include nothing else in your response.`;
+
 export const STORY_MEMORY_PROMPT = `Summarize this stretch of an ongoing interactive story so the narrator can keep continuity after the full text leaves the context window.
 
 Write plain, grounded prose — usually one or two short paragraphs, shorter if little happened.

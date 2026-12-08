@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseOpenAIStream } from "@/services/llm/streaming";
 import { ToolCallAccumulator } from "@/services/llm/tool-call-accumulator";
+import { buildSparkRequest, parseSparkIdeas } from "@/services/llm/sparkIdeas";
 import { scriptedChatCompletion } from "./scripted-models";
+
+vi.mock("@lingui/core/macro", () => ({
+  msg: (value: TemplateStringsArray | string) =>
+    typeof value === "string" ? value : value.join(""),
+}));
 
 const assistantTools = [{ function: { name: "list_library" } }];
 
@@ -16,6 +22,25 @@ async function read(response: Response) {
 }
 
 describe("browser preview scripted models", () => {
+  it("answers Spark with ideas, and different ones for More ideas", async () => {
+    const ask = async (previous: Parameters<typeof buildSparkRequest>[0]) => {
+      const response = scriptedChatCompletion({
+        stream: false,
+        messages: [{ role: "user", content: buildSparkRequest(previous) }],
+      });
+      const body = (await response.json()) as {
+        choices: Array<{ message: { content: string } }>;
+      };
+      return parseSparkIdeas(body.choices[0].message.content);
+    };
+
+    const first = await ask([]);
+    const more = await ask(first);
+    expect(first).toHaveLength(3);
+    expect(more).toHaveLength(3);
+    expect(more).not.toEqual(first);
+  });
+
   it("narrates when Hakawati's tools are not offered", async () => {
     const { content } = await read(
       scriptedChatCompletion({

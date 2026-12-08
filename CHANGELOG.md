@@ -21,6 +21,7 @@ and the app shows it in What's New and Updates.
 - Search the whole story with Ctrl+F (⌘F on macOS) or the search button, then step through matches from newest to oldest. Older passages load as you go.
 - Select a Part in Story compaction to jump to where it starts in the story.
 - Selecting text in the story shows Copy, Story Card and Ask Hakawati.
+- The sparkle button in an empty composer suggests three next moves. Picking one fills in your turn without sending it.
 
 ### Changed
 
