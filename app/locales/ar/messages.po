@@ -4910,3 +4910,22 @@ msgstr "التحديد"
 #: app/components/play/passage-selection-actions.tsx:208
 msgid "Story Card"
 msgstr "بطاقة قصة"
+
+#: app/components/play/spark-ideas.tsx:50
+#: app/components/play/spark-ideas.tsx:81
+#: app/components/play/spark-ideas.tsx:86
+#: app/components/play/spark-ideas.tsx:127
+msgid "Ideas"
+msgstr "أفكار"
+
+#: app/components/play/spark-ideas.tsx:114
+msgid "Getting ideas"
+msgstr "جارٍ جلب الأفكار"
+
+#: app/components/play/spark-ideas.tsx:124
+msgid "Couldn't get ideas."
+msgstr "تعذّر جلب الأفكار."
+
+#: app/components/play/spark-ideas.tsx:166
+msgid "More ideas"
+msgstr "أفكار أخرى"

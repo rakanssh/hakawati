@@ -36,6 +36,7 @@ export function useStickToBottom(
 
   // Holds the bottom edge in place when the view resizes, as when the keyboard
   // opens. Uses the position from before the resize: growing may have clamped it.
+  // A reader at the end stays at the end, even if new text arrived meanwhile.
   useEffect(() => {
     const el = viewportRef.current;
     if (resizeWatchRef.current?.el === el) return;
@@ -44,13 +45,16 @@ export function useStickToBottom(
     if (!el || typeof ResizeObserver === "undefined") return;
     let height = el.clientHeight;
     let scrollTop = el.scrollTop;
+    let atEnd = el.scrollHeight - height - scrollTop <= threshold;
     const onScroll = () => {
-      if (el.clientHeight === height) scrollTop = el.scrollTop;
+      if (el.clientHeight !== height) return;
+      scrollTop = el.scrollTop;
+      atEnd = el.scrollHeight - height - scrollTop <= threshold;
     };
     const observer = new ResizeObserver(() => {
       const next = el.clientHeight;
       if (next === height) return;
-      el.scrollTop = scrollTop + height - next;
+      el.scrollTop = atEnd ? el.scrollHeight - next : scrollTop + height - next;
       height = next;
       scrollTop = el.scrollTop;
     });

@@ -90,6 +90,13 @@ describe("useStickToBottom", () => {
     expect(view.scrollTop).toBe(700);
   });
 
+  it("stays at the end when the view grows as new text arrives", () => {
+    resizeTo(674);
+    view.scrollHeight = 2300;
+    resizeTo(800);
+    expect(view.scrollTop).toBe(1500);
+  });
+
   it("stops watching the view when it goes away", () => {
     act(() => root.unmount());
     mounted = false;

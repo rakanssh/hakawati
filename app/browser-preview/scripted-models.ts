@@ -159,12 +159,38 @@ function storyMemorySummary(request: ChatRequest): Response {
   );
 }
 
+const SPARK_MARKER = "next moves for the player character";
+const SPARK_IDEAS = [
+  [
+    { mode: "act", text: "Unfold the note and read it by the lantern light." },
+    { mode: "speak", text: "Who's out there? I can hear you breathing." },
+    {
+      mode: "act",
+      text: "Blow out the lantern and wait by the door in the dark.",
+    },
+  ],
+  [
+    {
+      mode: "act",
+      text: "Follow the footsteps down the hall, one hand on the wall.",
+    },
+    { mode: "speak", text: "I know you're listening. Come in, I won't bite." },
+    { mode: "act", text: "Slip the note back under the door and step away." },
+  ],
+];
+
+function sparkIdeas(request: ChatRequest): Response {
+  const more = textOf(request.messages?.at(-1)).includes("earlier ideas");
+  return reply(request, JSON.stringify({ ideas: SPARK_IDEAS[more ? 1 : 0] }));
+}
+
 export function scriptedChatCompletion(request: ChatRequest): Response {
   const isAssistant = request.tools?.some(
     (tool) => tool.function?.name === "list_library",
   );
   if (isAssistant) return assistant(request);
   const user = textOf(request.messages?.at(-1));
+  if (user.includes(SPARK_MARKER)) return sparkIdeas(request);
   if (user.includes(MEMORY_MARKER) || user.includes(FOLD_MARKER)) {
     return storyMemorySummary(request);
   }
