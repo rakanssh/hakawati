@@ -181,7 +181,7 @@ export function LogBlockBubble({
             onClick={passageTakes.onPrev}
             disabled={passageTakes.disabled || passageTakes.index === 0}
             aria-label={t`Previous take`}
-            className="!h-7 !w-6 shrink-0 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
+            className="relative !h-7 !w-6 shrink-0 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-35 phone:after:absolute phone:after:-inset-x-2.5 phone:after:-inset-y-2"
           >
             <ChevronLeftIcon className="h-3.5 w-3.5 rtl:scale-x-[-1]" />
           </Button>
@@ -201,7 +201,7 @@ export function LogBlockBubble({
               passageTakes.index >= passageTakes.count - 1
             }
             aria-label={t`Next take`}
-            className="!h-7 !w-6 shrink-0 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
+            className="relative !h-7 !w-6 shrink-0 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-35 phone:after:absolute phone:after:-inset-x-2.5 phone:after:-inset-y-2"
           >
             <ChevronRightIcon className="h-3.5 w-3.5 rtl:scale-x-[-1]" />
           </Button>
@@ -221,7 +221,7 @@ export function LogBlockBubble({
               data-passage-steer=""
               disabled={steerRetry.disabled}
               aria-label={t`Steer retry`}
-              className="inline-flex h-7 items-center gap-1.5 px-1 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
+              className="relative inline-flex h-7 items-center gap-1.5 px-1 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-35 phone:after:absolute phone:after:inset-x-0 phone:after:-inset-y-2"
             >
               <SlidersHorizontalIcon className="h-3.5 w-3.5" />
               <span>

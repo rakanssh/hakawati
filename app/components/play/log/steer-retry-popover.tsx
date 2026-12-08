@@ -53,8 +53,9 @@ export function SteerRetryPopover({
         side="top"
         align={align}
         sideOffset={6}
+        collisionPadding={12}
         data-steer-retry-popover=""
-        className="w-72 p-2 sm:w-80"
+        className="w-72 p-2 shadow-lg sm:w-80 phone:w-[min(28rem,calc(100vw-1.5rem))]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           if (!isMobilePlatform) {
@@ -75,16 +76,16 @@ export function SteerRetryPopover({
             onChange={(event) => setNote(event.target.value)}
             placeholder={t`Writing guidance`}
             aria-label={t`Writing guidance`}
-            className="h-8 text-sm"
+            className="h-8 phone:h-11 phone:text-base"
           />
           <Button
             type="submit"
             size="icon"
             disabled={!note.trim() || disabled}
             aria-label={t`Retry with guidance`}
-            className="size-8 shrink-0"
+            className="size-8 shrink-0 phone:size-11"
           >
-            <SendIcon className="size-3.5" />
+            <SendIcon className="size-3.5 phone:size-4" />
           </Button>
         </form>
       </PopoverContent>
