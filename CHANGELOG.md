@@ -31,6 +31,7 @@ and the app shows it in What's New and Updates.
 - Retry and Continue now work even when there is no player turn ahead of the narrator, such as on an empty tale, a standalone opening, or after undoing a reply.
 - The Devices count in Cloud Sync shows the hosted service's current device limit.
 - Selecting text in the story no longer starts editing the passage.
+- The model and font pickers stay inside the window, so their search is always reachable.
 
 ## [v1.6.0] - 2026-11-29
 
