@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2Icon } from "lucide-react";
 import { LogEntryBubble, LogBlockBubble } from "@/components/play/log";
+import { PassageSelectionActions } from "@/components/play/passage-selection-actions";
 import { StoryText } from "@/components/play/log/story-text";
 import { LogEntry, LogEntryRole } from "@/types/log.type";
 import {
@@ -17,6 +18,7 @@ import { usePassageTakesStore } from "@/store/usePassageTakesStore";
 import { useStoryPanelStore } from "@/store/useStoryPanelStore";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { hasTextSelection } from "@/lib/text-selection";
 
 interface PlayLogDisplayProps {
   blocks: LogBlock[];
@@ -77,11 +79,13 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
   }, []);
   // Remember where the reader pressed, so an edit can put the caret right there.
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const [editPoint, setEditPoint] = useState<{ x: number; y: number } | null>(
     null,
   );
   const startEditing = useCallback(
     (entryId: string) => {
+      if (pointerRef.current && hasTextSelection()) return;
       setEditPoint(pointerRef.current);
       setCurrentlyEditingLogId(entryId);
     },
@@ -129,6 +133,7 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
 
   return (
     <div
+      ref={logRef}
       className="relative min-h-0"
       onPointerDownCapture={(event) => {
         pointerRef.current = { x: event.clientX, y: event.clientY };
@@ -359,6 +364,7 @@ export const PlayLogDisplay = memo(function PlayLogDisplay({
           </div>
         </ScrollArea>
       </div>
+      <PassageSelectionActions containerRef={logRef} />
     </div>
   );
 });

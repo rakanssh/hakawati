@@ -4902,3 +4902,11 @@ msgstr "ساعدني في صياغة فكرتي"
 #: app/components/assistant/hakawati-chat.tsx:461
 msgid "Surprise me with a scenario"
 msgstr "فاجئني بسيناريو"
+
+#: app/components/play/passage-selection-actions.tsx:186
+msgid "Selection"
+msgstr "التحديد"
+
+#: app/components/play/passage-selection-actions.tsx:208
+msgid "Story Card"
+msgstr "بطاقة قصة"
