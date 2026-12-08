@@ -6,7 +6,6 @@ import {
   CONTINUE_AUTHOR_NOTE,
   STORY_CARD_GENERATOR_PROMPT,
   STORY_MEMORY_PROMPT,
-  SCENARIO_GENERATOR_PROMPT,
   QUICKSTART_TALE_GENERATOR_PROMPT,
 } from "./system";
 
@@ -55,10 +54,6 @@ export function getActiveStoryMemoryPrompt(): string {
   return useCustomStoryMemoryPrompt && customStoryMemoryPrompt
     ? customStoryMemoryPrompt
     : STORY_MEMORY_PROMPT;
-}
-
-export function getActiveScenarioGeneratorPrompt(): string {
-  return SCENARIO_GENERATOR_PROMPT;
 }
 
 export function getActiveQuickstartTaleGeneratorPrompt(): string {

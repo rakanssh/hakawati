@@ -583,7 +583,6 @@ msgstr "Can’t find it? <0>Type a model id</0>"
 #: app/components/play/story-panel/story-memory-section.tsx:436
 #: app/components/prompt-components/PromptComponentsEditor.tsx:210
 #: app/components/quickstart/quickstart-wizard.tsx:169
-#: app/components/scenario/GenerateScenarioDialog.tsx:104
 #: app/components/scenario/PublishScenarioDialog.tsx:354
 #: app/components/scenario/ScenarioStartWizard.tsx:149
 #: app/components/sidebar/inventory-card.tsx:114
@@ -1357,10 +1356,6 @@ msgstr "Deleted {count} tales"
 msgid "Deleting…"
 msgstr "Deleting…"
 
-#: app/components/scenario/GenerateScenarioDialog.tsx:86
-msgid "Describe the scenario you want and your utility model will be prompted to generate a starter for you."
-msgstr "Describe the scenario you want and your utility model will be prompted to generate a starter for you."
-
 #: app/components/quickstart/quickstart-wizard.tsx:333
 msgid "Describe the world..."
 msgstr "Describe the world..."
@@ -1649,11 +1644,6 @@ msgstr "Failed to check for updates."
 msgid "Failed to generate narration audio."
 msgstr "Failed to generate narration audio."
 
-#. placeholder {0}: e instanceof Error ? e.message : "Unknown error"
-#: app/components/scenario/GenerateScenarioDialog.tsx:58
-msgid "Failed to generate scenario: {0}"
-msgstr "Failed to generate scenario: {0}"
-
 #. placeholder {0}: error instanceof Error ? error.message : "Unknown error"
 #: app/components/quickstart/quickstart-wizard.tsx:493
 msgid "Failed to generate tale: {0}"
@@ -1835,12 +1825,10 @@ msgstr "Game Mode"
 msgid "Game state"
 msgstr "Game state"
 
-#: app/components/scenario/GenerateScenarioDialog.tsx:114
 #: app/pages/scenarios/home.tsx:450
 msgid "Generate"
 msgstr "Generate"
 
-#: app/components/scenario/GenerateScenarioDialog.tsx:83
 #: app/pages/home/home.tsx:899
 msgid "Generate Scenario"
 msgstr "Generate Scenario"
@@ -2664,7 +2652,6 @@ msgid "No tales yet."
 msgstr "No tales yet."
 
 #: app/components/quickstart/quickstart-wizard.tsx:454
-#: app/components/scenario/GenerateScenarioDialog.tsx:44
 msgid "No utility model selected"
 msgstr "No utility model selected"
 
@@ -4907,3 +4894,11 @@ msgstr "Older match"
 #: app/components/play/tale-search-button.tsx:39
 msgid "Search the story"
 msgstr "Search the story"
+
+#: app/components/assistant/hakawati-chat.tsx:461
+msgid "Help me shape my idea"
+msgstr "Help me shape my idea"
+
+#: app/components/assistant/hakawati-chat.tsx:461
+msgid "Surprise me with a scenario"
+msgstr "Surprise me with a scenario"

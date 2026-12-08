@@ -23,6 +23,7 @@ and the app shows it in What's New and Updates.
 ### Changed
 
 - Story Cards trigger only from the last 15 messages and your current turn. Change this with Card trigger range in Settings › Generation.
+- Generate Scenario opens a new scenario with Hakawati beside it to write it with you, instead of a one-shot prompt.
 
 ### Fixed
 

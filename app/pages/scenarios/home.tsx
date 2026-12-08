@@ -48,7 +48,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
-  GenerateScenarioDialog,
   PublishScenarioDialog,
   ScenarioPreviewCard,
 } from "@/components/scenario";
@@ -60,6 +59,7 @@ import {
   usePublishedCatalogScenarios,
   useScenarioPublishLinks,
 } from "@/hooks/useCatalogScenarios";
+import { useGenerateScenario } from "@/hooks/useGenerateScenario";
 import {
   type CatalogSort,
   type CatalogOwnedScenarioRecord,
@@ -270,7 +270,7 @@ export default function ScenariosHome() {
       new Map(publishLinks.links.map((link) => [link.localScenarioId, link])),
     [publishLinks.links],
   );
-  const [generateOpen, setGenerateOpen] = useState(false);
+  const generateScenario = useGenerateScenario();
   const [tagInputKey, setTagInputKey] = useState(0);
   const [pendingDelete, setPendingDelete] =
     useState<PendingScenarioDelete | null>(null);
@@ -445,7 +445,7 @@ export default function ScenariosHome() {
             <Button onClick={() => navigate({ to: "/scenarios/new" })}>
               <Trans>Create</Trans>
             </Button>
-            <Button variant="outline" onClick={() => setGenerateOpen(true)}>
+            <Button variant="outline" onClick={() => void generateScenario()}>
               <Sparkles className="w-4 h-4" />
               <Trans>Generate</Trans>
             </Button>
@@ -872,19 +872,6 @@ export default function ScenariosHome() {
             );
             throw error;
           }
-        }}
-      />
-      <GenerateScenarioDialog
-        open={generateOpen}
-        onOpenChange={setGenerateOpen}
-        onGenerated={(scenario) => {
-          navigate({
-            to: "/scenarios/new",
-            state: (prev) => ({
-              ...(prev ?? {}),
-              importedScenario: scenario,
-            }),
-          });
         }}
       />
     </main>

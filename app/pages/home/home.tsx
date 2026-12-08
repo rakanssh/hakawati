@@ -8,11 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  GenerateScenarioDialog,
-  PlainTextExcerpt,
-  ScenarioPreviewCard,
-} from "@/components/scenario";
+import { PlainTextExcerpt, ScenarioPreviewCard } from "@/components/scenario";
 import { TaleConflictDialog } from "@/components/tales/tale-conflict-dialog";
 import { useSettingsModalStore } from "@/store/useSettingsModalStore";
 import { useAiProviderNoticeOpen, WhatsNewModal } from "@/components/layout";
@@ -24,6 +20,7 @@ import {
   useCatalogClient,
   useCatalogScenarioList,
 } from "@/hooks/useCatalogScenarios";
+import { useGenerateScenario } from "@/hooks/useGenerateScenario";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTaleLibrary } from "@/hooks/useTaleLibrary";
 import { imageBadgeClass } from "@/lib/card-badges";
@@ -39,10 +36,7 @@ import {
   wakeSyncBackground,
 } from "@/services/sync-wakeup";
 import { useLastPlayedStore } from "@/store/useLastPlayedStore";
-import {
-  isModelRoleConfigured,
-  useSettingsStore,
-} from "@/store/useSettingsStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useSyncSettingsStore } from "@/store/useSyncSettingsStore";
 import { useTaleStore } from "@/store/useTaleStore";
 import { useUpdateStore } from "@/store/useUpdateStore";
@@ -252,12 +246,11 @@ export default function Home() {
   const navigate = useNavigate();
   const { t } = useLingui();
   const narratorConfig = useSettingsStore((state) => state.modelRoles.narrator);
-  const utilityConfig = useSettingsStore((state) => state.modelRoles.utility);
   const { name, description, log, id: currentTaleId } = useTaleStore();
   const lastEntry = log.at(-1);
   const { isMobilePlatform } = useIsMobile();
   const openSettings = useSettingsModalStore((state) => state.openSettings);
-  const [generateOpen, setGenerateOpen] = useState(false);
+  const generateScenario = useGenerateScenario();
   const [whatsNew, setWhatsNew] = useState<{
     version: string;
     releases: ChangelogRelease[];
@@ -329,8 +322,6 @@ export default function Home() {
     if (!narratorConfig.model) missing.push("Narrator model");
     return { hasIssues: missing.length > 0, issues: missing };
   }, [narratorConfig]);
-
-  const utilityReady = isModelRoleConfigured(utilityConfig);
 
   const hasActiveGame = Boolean(name || description || log.length > 0);
   const canContinue = hasActiveGame && log.length > 0 && !hasIssues;
@@ -891,10 +882,7 @@ export default function Home() {
                       <Plus className="h-4 w-4" />
                       <Trans>New scenario</Trans>
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={!utilityReady}
-                      onClick={() => setGenerateOpen(true)}
-                    >
+                    <DropdownMenuItem onClick={() => void generateScenario()}>
                       <WandSparkles className="h-4 w-4" />
                       <Trans>Generate Scenario</Trans>
                     </DropdownMenuItem>
@@ -939,19 +927,6 @@ export default function Home() {
         </div>
       </div>
 
-      <GenerateScenarioDialog
-        open={generateOpen}
-        onOpenChange={setGenerateOpen}
-        onGenerated={(scenario) => {
-          navigate({
-            to: "/scenarios/new",
-            state: (prev) => ({
-              ...(prev ?? {}),
-              importedScenario: scenario,
-            }),
-          });
-        }}
-      />
       <TaleConflictDialog
         item={conflictItem}
         open={Boolean(conflictItem)}

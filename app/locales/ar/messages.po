@@ -583,7 +583,6 @@ msgstr "لم تجده؟ <0>اكتب معرّف النموذج</0>"
 #: app/components/play/story-panel/story-memory-section.tsx:436
 #: app/components/prompt-components/PromptComponentsEditor.tsx:210
 #: app/components/quickstart/quickstart-wizard.tsx:169
-#: app/components/scenario/GenerateScenarioDialog.tsx:104
 #: app/components/scenario/PublishScenarioDialog.tsx:354
 #: app/components/scenario/ScenarioStartWizard.tsx:149
 #: app/components/sidebar/inventory-card.tsx:114
@@ -1357,10 +1356,6 @@ msgstr "حذف {count} حكايات"
 msgid "Deleting…"
 msgstr "جارٍ الحذف…"
 
-#: app/components/scenario/GenerateScenarioDialog.tsx:86
-msgid "Describe the scenario you want and your utility model will be prompted to generate a starter for you."
-msgstr "صف السيناريو الذي تريده وسيُطلب من نموذج المساعدة توليد بداية لك."
-
 #: app/components/quickstart/quickstart-wizard.tsx:333
 msgid "Describe the world..."
 msgstr "صف العالم..."
@@ -1649,11 +1644,6 @@ msgstr "فشل التحقق من وجود تحديثات."
 msgid "Failed to generate narration audio."
 msgstr "فشل توليد الصوت للسرد."
 
-#. placeholder {0}: e instanceof Error ? e.message : "Unknown error"
-#: app/components/scenario/GenerateScenarioDialog.tsx:58
-msgid "Failed to generate scenario: {0}"
-msgstr "فشل توليد السيناريو: {0}"
-
 #. placeholder {0}: error instanceof Error ? error.message : "Unknown error"
 #: app/components/quickstart/quickstart-wizard.tsx:493
 msgid "Failed to generate tale: {0}"
@@ -1835,12 +1825,10 @@ msgstr "نوع اللعبة"
 msgid "Game state"
 msgstr "حالة اللعبة"
 
-#: app/components/scenario/GenerateScenarioDialog.tsx:114
 #: app/pages/scenarios/home.tsx:450
 msgid "Generate"
 msgstr "توليد"
 
-#: app/components/scenario/GenerateScenarioDialog.tsx:83
 #: app/pages/home/home.tsx:899
 msgid "Generate Scenario"
 msgstr "توليد سيناريو"
@@ -2664,7 +2652,6 @@ msgid "No tales yet."
 msgstr "لا توجد حكايات بعد."
 
 #: app/components/quickstart/quickstart-wizard.tsx:454
-#: app/components/scenario/GenerateScenarioDialog.tsx:44
 msgid "No utility model selected"
 msgstr "لم يتم تحديد نموذج مساعدة"
 
@@ -4907,3 +4894,11 @@ msgstr "النتيجة الأقدم"
 #: app/components/play/tale-search-button.tsx:39
 msgid "Search the story"
 msgstr "ابحث في القصة"
+
+#: app/components/assistant/hakawati-chat.tsx:461
+msgid "Help me shape my idea"
+msgstr "ساعدني في صياغة فكرتي"
+
+#: app/components/assistant/hakawati-chat.tsx:461
+msgid "Surprise me with a scenario"
+msgstr "فاجئني بسيناريو"

@@ -174,9 +174,11 @@ vi.mock("@/services/sync", () => ({
   createSyncTransport: vi.fn(),
   registerSyncDevice: vi.fn(),
 }));
+vi.mock("@/hooks/useGenerateScenario", () => ({
+  useGenerateScenario: () => vi.fn(),
+}));
 vi.mock("@/components/scenario", async () => ({
   ...(await import("@/components/scenario/ScenarioPreviewCard")),
-  GenerateScenarioDialog: () => null,
 }));
 vi.mock("@/components/layout/settings", () => ({ SettingsModal: () => null }));
 vi.mock("@/components/layout", () => ({
