@@ -1,7 +1,6 @@
 import { HomeIcon, MinusIcon, SquareIcon, XIcon } from "lucide-react";
 import { SettingsButton } from "./settings";
 import { HakawatiButton } from "@/components/assistant/hakawati-button";
-import { TaleSearchButton } from "@/components/play/tale-search-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { Button } from "../ui/button";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -99,9 +98,6 @@ export function Titlebar() {
               </Tooltip>
               <SettingsButton className={titlebarButtonClass} />
               <HakawatiButton className={titlebarButtonClass} />
-              {isPlayRoute && (
-                <TaleSearchButton className={titlebarButtonClass} />
-              )}
             </>
           )}
         </div>
