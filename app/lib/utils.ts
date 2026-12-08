@@ -23,6 +23,12 @@ const MOJIBAKE_REPLACEMENTS: Record<string, string> = {
   "Â ": " ",
 };
 
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
 export function repairCommonMojibake(input: string): string {
   if (!input) return input;
   let output = input;

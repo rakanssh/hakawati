@@ -3,6 +3,7 @@ import type {
   ReasoningCapabilities,
   ReasoningEffort,
 } from "@/types/model.type";
+import { asRecord } from "@/lib/utils";
 
 export type ReasoningProvider = "openrouter" | "openai" | "chatgpt" | "generic";
 
@@ -114,7 +115,7 @@ export function knownOpenAiReasoning(
 function capabilities(
   values: unknown,
   defaultValue: unknown,
-  mandatory: unknown,
+  mandatory?: unknown,
 ): ReasoningCapabilities {
   const offered = Array.isArray(values)
     ? values.map((value: unknown) =>
@@ -164,11 +165,21 @@ export function readReasoningCapabilities(
         reasoning.mandatory,
       );
     }
-    if (provider === "openrouter") return { supportedEfforts: [] };
+    if (provider === "openrouter") {
+      const canTurnOff =
+        reasoning.mandatory === false &&
+        reasoning.default_enabled !== false &&
+        Array.isArray(model.supported_parameters) &&
+        model.supported_parameters.includes("reasoning");
+      return canTurnOff
+        ? { supportedEfforts: ["none"], mandatory: false }
+        : { supportedEfforts: [] };
+    }
   }
   for (const key of [
     "supported_reasoning_levels",
     "supported_reasoning_efforts",
+    "reasoning_efforts",
   ]) {
     if (Object.hasOwn(model, key)) {
       return capabilities(
@@ -177,6 +188,16 @@ export function readReasoningCapabilities(
         model.reasoning_required,
       );
     }
+  }
+  const effort = asRecord(model.effort);
+  if (effort && Object.hasOwn(effort, "supported_levels")) {
+    return capabilities(effort.supported_levels, effort.default_level);
+  }
+  const spec = asRecord(asRecord(model.model_spec)?.capabilities);
+  if (typeof spec?.supportsReasoning === "boolean") {
+    return spec.supportsReasoningEffort === true
+      ? capabilities(spec.reasoningEffortOptions, spec.defaultReasoningEffort)
+      : { supportedEfforts: [] };
   }
   if (
     Array.isArray(model.supported_parameters) &&

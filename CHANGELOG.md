@@ -25,6 +25,8 @@ and the app shows it in What's New and Updates.
 
 - Story Cards trigger only from the last 15 messages and your current turn. Change this with Card trigger range in Settings › Generation.
 - Generate Scenario opens a new scenario with Hakawati beside it to write it with you, instead of a one-shot prompt.
+- Model prices, context sizes and thinking levels show for more OpenAI-compatible providers, including NanoGPT.
+- More OpenRouter models can turn thinking off with None.
 
 ### Fixed
 

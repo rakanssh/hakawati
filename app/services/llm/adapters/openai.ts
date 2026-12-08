@@ -11,11 +11,7 @@ import {
   ChatResponse,
 } from "../schema";
 import { parseOpenAIStream, ReasoningReplayCollector } from "../streaming";
-import {
-  knownOpenAiReasoning,
-  readReasoningCapabilities,
-  reasoningProvider,
-} from "@/lib/reasoning";
+import { knownOpenAiReasoning, reasoningProvider } from "@/lib/reasoning";
 import {
   assertNotAborted,
   readResponseJson,
@@ -25,6 +21,11 @@ import {
 } from "./responses";
 import { fetch } from "@tauri-apps/plugin-http";
 import { GM_TOOLS, ToolCall } from "../tools";
+import {
+  modelListPath,
+  readCatalogModel,
+  readModelList,
+} from "../model-catalog";
 import { LLMModel, ModelRole } from "@/types";
 import { repairCommonMojibake } from "@/lib/utils";
 
@@ -324,12 +325,7 @@ export function OpenAiClient(connection: OpenAiConnection): LLMClient {
   }
 
   async function models(signal?: AbortSignal): Promise<LLMModel[]> {
-    const modelPath =
-      isOpenRouter && connection.role === "speechToText"
-        ? "/models?output_modalities=transcription"
-        : isOpenRouter && connection.role === "textToSpeech"
-          ? "/models?output_modalities=speech"
-          : "/models";
+    const modelPath = modelListPath(base, connection.role);
     console.debug(`Fetching models from ${base}${modelPath}`);
     const headers: HeadersInit = {
       "HTTP-Referer": "https://github.com/rakanssh/hakawati",
@@ -347,57 +343,9 @@ export function OpenAiClient(connection: OpenAiConnection): LLMClient {
       console.error("Request URL:", `${base}${modelPath}`);
       throw new Error(errorText || `Failed to fetch models (${r.status})`);
     }
-    const json = await r.json();
-    // Allow providers that return minimal model info
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const data: any[] = Array.isArray(json?.data)
-      ? json.data
-      : Array.isArray(json?.models)
-        ? json.models
-        : Array.isArray(json)
-          ? json
-          : [];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return data.map((model: any) => {
-      const supportedParameters = Array.isArray(model.supported_parameters)
-        ? (model.supported_parameters as string[])
-        : undefined;
-
-      const supportsToolCalls = supportedParameters
-        ? supportedParameters.some((param) =>
-            ["tools", "tool_choice", "tool_calls", "function_call"].includes(
-              param,
-            ),
-          )
-        : undefined;
-      const supportedVoices = readSupportedVoices(model);
-      const inputModalities =
-        model.architecture?.input_modalities ?? model.input_modalities;
-      const reasoning = readReasoningCapabilities(model, provider);
-      const maxOutputTokens =
-        model.top_provider?.max_completion_tokens ??
-        model.max_output_tokens ??
-        model.max_completion_tokens;
-
-      return {
-        id: model.id ?? model.name,
-        name: model.name ?? model.id ?? "unknown",
-        contextLength: model.context_length ?? model.contextLength,
-        pricing: model.pricing,
-        supportsResponseFormat:
-          supportedParameters?.includes("response_format"),
-        supportsToolCalls,
-        ...(Array.isArray(inputModalities)
-          ? { supportsImages: inputModalities.includes("image") }
-          : {}),
-        supportedVoices,
-        ...(supportedParameters ? { supportedParameters } : {}),
-        ...(reasoning ? { reasoning } : {}),
-        ...(typeof maxOutputTokens === "number" && maxOutputTokens > 0
-          ? { maxOutputTokens }
-          : {}),
-      } satisfies LLMModel;
-    });
+    return readModelList(await r.json()).map((model) =>
+      readCatalogModel(model, provider),
+    );
   }
 
   async function transcribeAudio(
@@ -579,21 +527,6 @@ function readBlobWithFileReader(blob: Blob): Promise<ArrayBuffer> {
       reject(reader.error ?? new Error("Could not read audio data."));
     reader.readAsArrayBuffer(blob);
   });
-}
-
-function readSupportedVoices(
-  model: Record<string, unknown>,
-): string[] | undefined {
-  for (const key of ["supported_voices", "supportedVoices", "voices"]) {
-    const voices = model[key];
-    if (!Array.isArray(voices)) continue;
-    const supportedVoices = voices.filter(
-      (voice: unknown): voice is string =>
-        typeof voice === "string" && voice.trim().length > 0,
-    );
-    if (supportedVoices.length > 0) return [...new Set(supportedVoices)];
-  }
-  return undefined;
 }
 
 async function readErrorMessage(

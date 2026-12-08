@@ -11,9 +11,6 @@ describe("getModelMetaLabels", () => {
       pricing: {
         prompt: 0.36,
         completion: 0,
-        request: 0,
-        image: 0,
-        audio: 0,
       },
     };
 
@@ -28,9 +25,6 @@ describe("getModelMetaLabels", () => {
       pricing: {
         prompt: 0.0000025,
         completion: 0.00001,
-        request: 0,
-        image: 0,
-        audio: 0,
       },
     };
 
@@ -49,9 +43,6 @@ describe("getModelMetaLabels", () => {
       pricing: {
         prompt: -1,
         completion: -1,
-        request: 0,
-        image: 0,
-        audio: 0,
       },
     };
 
