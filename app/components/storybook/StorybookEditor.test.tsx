@@ -196,4 +196,27 @@ describe("StorybookEditor active cards", () => {
       .map((title) => title.textContent);
     expect(activeTitles).toEqual(["Mira"]);
   });
+
+  it("opens a new card with a requested title once", async () => {
+    const onNewCardOpen = vi.fn();
+    await act(async () =>
+      root.render(
+        <StorybookEditor
+          entries={[]}
+          onAdd={vi.fn()}
+          onUpdate={vi.fn()}
+          onRemove={vi.fn()}
+          newCardTitle="Silver umbrella"
+          onNewCardOpen={onNewCardOpen}
+        />,
+      ),
+    );
+
+    const title = document.querySelector<HTMLInputElement>("#title");
+    expect(title?.value).toBe("Silver umbrella");
+    expect(document.querySelector("[role='dialog']")?.textContent).toContain(
+      "Add Entry",
+    );
+    expect(onNewCardOpen).toHaveBeenCalledTimes(1);
+  });
 });

@@ -754,7 +754,9 @@ function Composer({
   useEffect(() => {
     if (!focusComposer) return;
     const timer = window.setTimeout(() => {
-      composerRef.current?.focus();
+      const composer = composerRef.current;
+      composer?.focus();
+      composer?.setSelectionRange(composer.value.length, composer.value.length);
       useAssistantStore.getState().clearComposerFocus();
     });
     return () => window.clearTimeout(timer);

@@ -41,6 +41,8 @@ export type StorybookEditorProps = {
   onUpdate: (id: string, update: Partial<StoryCard>) => void;
   onRemove: (id: string) => void;
   activeCardIds?: ReadonlySet<string>;
+  newCardTitle?: string | null;
+  onNewCardOpen?: () => void;
 };
 
 type EntryFormData = {
@@ -58,6 +60,8 @@ export function StorybookEditor({
   onUpdate,
   onRemove,
   activeCardIds,
+  newCardTitle,
+  onNewCardOpen,
 }: StorybookEditorProps): React.JSX.Element {
   const { t } = useLingui();
   const CATEGORY_OPTIONS = [
@@ -84,6 +88,20 @@ export function StorybookEditor({
   const [isGenerating, setIsGenerating] = React.useState(false);
   const abortRef = React.useRef<AbortController | null>(null);
   const utilityConfig = useSettingsStore((s) => s.modelRoles.utility);
+
+  React.useEffect(() => {
+    if (newCardTitle == null) return;
+    setEditingEntry(null);
+    setFormData({
+      title: newCardTitle,
+      content: "",
+      triggers: "",
+      category: StorybookCategory.UNCATEGORIZED,
+      isPinned: false,
+    });
+    setDialogOpen(true);
+    onNewCardOpen?.();
+  }, [newCardTitle, onNewCardOpen]);
 
   // Filter entries by selected category and search text
   const filteredEntries = React.useMemo(() => {
