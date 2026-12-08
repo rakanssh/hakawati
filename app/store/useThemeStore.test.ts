@@ -17,7 +17,7 @@ describe("useThemeStore", () => {
     expect(useThemeStore.getState().preference).toBe("orbit");
   });
 
-  it("defaults to Brass Night and saves what is picked", async () => {
+  it("defaults to Jawsaq and saves what is picked", async () => {
     const { useThemeStore } = await import("./useThemeStore");
     expect(useThemeStore.getState().preference).toBe("brass-night");
     useThemeStore.getState().setPreference("system");
