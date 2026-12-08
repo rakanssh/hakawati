@@ -144,7 +144,7 @@ ${inventoryBlock}
   const steerNoteMsg: ChatMessage | null = trimmedSteerNote
     ? {
         role: "system",
-        content: `**Writing Guidance (this turn only):**\n${trimmedSteerNote}`,
+        content: `**Writing Guidance:**\n${trimmedSteerNote}`,
       }
     : null;
   const lateMeta: ChatMessage[] = [];

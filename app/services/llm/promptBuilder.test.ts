@@ -353,7 +353,7 @@ describe("promptBuilder", () => {
 
       const steerIndex = result.messages.findIndex((msg) =>
         msg.content.includes(
-          "**Writing Guidance (this turn only):**\nKeep it shorter and raise the tension.",
+          "**Writing Guidance:**\nKeep it shorter and raise the tension.",
         ),
       );
       expect(steerIndex).toBeGreaterThan(0);

@@ -172,35 +172,39 @@ export function LogBlockBubble({
       {passageTakes && passageTakes.count > 1 && (
         <div
           data-passage-takes=""
-          className="inline-flex h-7 items-center gap-0.5 rounded-xs border border-border/60 bg-background/50 px-1 text-xs text-muted-foreground"
+          className="inline-flex h-7 items-center text-xs text-muted-foreground"
         >
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={passageTakes.onPrev}
             disabled={passageTakes.disabled || passageTakes.index === 0}
             aria-label={t`Previous take`}
-            className="inline-flex size-5 items-center justify-center rounded-xs transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            className="!h-7 !w-6 shrink-0 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
           >
-            <ChevronLeftIcon className="size-3.5 rtl:scale-x-[-1]" />
-          </button>
+            <ChevronLeftIcon className="h-3.5 w-3.5 rtl:scale-x-[-1]" />
+          </Button>
           <span
             data-passage-takes-count=""
-            className="min-w-[2.25rem] text-center tabular-nums"
+            className="min-w-[1.75rem] select-none px-0.5 text-center tabular-nums"
           >
             {passageTakes.index + 1} / {passageTakes.count}
           </span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={passageTakes.onNext}
             disabled={
               passageTakes.disabled ||
               passageTakes.index >= passageTakes.count - 1
             }
             aria-label={t`Next take`}
-            className="inline-flex size-5 items-center justify-center rounded-xs transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            className="!h-7 !w-6 shrink-0 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
           >
-            <ChevronRightIcon className="size-3.5 rtl:scale-x-[-1]" />
-          </button>
+            <ChevronRightIcon className="h-3.5 w-3.5 rtl:scale-x-[-1]" />
+          </Button>
         </div>
       )}
       {steerRetry && (
@@ -217,9 +221,9 @@ export function LogBlockBubble({
               data-passage-steer=""
               disabled={steerRetry.disabled}
               aria-label={t`Steer retry`}
-              className="inline-flex h-7 items-center gap-1 rounded-xs border border-border/60 bg-background/50 px-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+              className="inline-flex h-7 items-center gap-1.5 px-1 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
             >
-              <SlidersHorizontalIcon className="size-3" />
+              <SlidersHorizontalIcon className="h-3.5 w-3.5" />
               <span>
                 <Trans>Steer</Trans>
               </span>
