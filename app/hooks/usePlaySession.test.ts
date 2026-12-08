@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiPreset, ApiType } from "@/types/api.type";
 import { LogEntryMode, LogEntryRole, type LogEntry } from "@/types/log.type";
 import { useTaleStore } from "@/store/useTaleStore";
-import { usePassageTakesStore } from "@/store/usePassageTakesStore";
+import {
+  activeTakeNote,
+  usePassageTakesStore,
+} from "@/store/usePassageTakesStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 
 i18n.load("en", {});
@@ -1144,6 +1147,59 @@ describe("usePlaySession", () => {
           { text: "Open the chest", mode: LogEntryMode.DO },
           expect.any(Object),
         );
+      } finally {
+        harness.cleanup();
+      }
+    });
+
+    it("keeps each take's writing guidance and shows it for the active take", async () => {
+      const playerEntry: LogEntry = {
+        id: "player-1",
+        role: LogEntryRole.PLAYER,
+        mode: LogEntryMode.DO,
+        text: "Open the chest",
+      };
+      useTaleStore.setState({
+        log: [
+          playerEntry,
+          { id: "gm-1", role: LogEntryRole.GM, text: "It is full of coins." },
+        ],
+        totalLogCount: 2,
+      });
+      persistenceMocks.retryTurn.mockResolvedValue(undefined);
+      persistenceMocks.retryEntry.mockResolvedValue(undefined);
+      llmMocks.send
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("A trap snaps shut.");
+          return { status: "completed" };
+        })
+        .mockImplementationOnce(async (_message, callbacks) => {
+          callbacks.onStoryStream("Dust rises from the lid.");
+          return { status: "completed" };
+        });
+      const harness = renderSessionHarness();
+      const activeNote = () =>
+        activeTakeNote(usePassageTakesStore.getState().active);
+
+      try {
+        act(() => harness.controls.handleRetry("  Raise the stakes "));
+        await flushAsyncWork();
+        expect(activeNote()).toBe("Raise the stakes");
+
+        act(() => harness.controls.handleRetry());
+        await flushAsyncWork();
+        expect(usePassageTakesStore.getState().active?.takes).toHaveLength(3);
+        expect(activeNote()).toBeUndefined();
+
+        await act(async () => {
+          await harness.controls.handleSelectTake(1);
+        });
+        expect(activeNote()).toBe("Raise the stakes");
+
+        await act(async () => {
+          await harness.controls.handleSelectTake(0);
+        });
+        expect(activeNote()).toBeUndefined();
       } finally {
         harness.cleanup();
       }

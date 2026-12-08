@@ -106,5 +106,24 @@ describe("LogBlockBubble", () => {
       container.querySelector('button[aria-label="Next take"]'),
     ).not.toBeNull();
     expect(container.querySelector("[data-passage-steer]")).not.toBeNull();
+    expect(container.querySelector("[data-take-guidance]")).toBeNull();
+  });
+
+  it("marks a steered take with its writing guidance", () => {
+    const container = renderBlock([gm({ id: "gm-2", text: "Second take." })], {
+      passageTakes: {
+        index: 1,
+        count: 2,
+        note: "Raise the stakes",
+        onPrev: vi.fn(),
+        onNext: vi.fn(),
+      },
+    });
+
+    expect(
+      container.querySelector(
+        '[data-passage-takes] [data-take-guidance][aria-label="Writing guidance"]',
+      ),
+    ).not.toBeNull();
   });
 });

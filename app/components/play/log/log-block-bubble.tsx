@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { useLatestPassageRail } from "@/hooks/useLatestPassageRail";
 import { SteerRetryPopover } from "./steer-retry-popover";
 import { StoryText } from "./story-text";
+import { TakeGuidance } from "./take-guidance";
 
 interface LogBlockBubbleProps {
   block: LogBlock;
@@ -50,6 +51,7 @@ interface LogBlockBubbleProps {
   passageTakes?: {
     index: number;
     count: number;
+    note?: string;
     disabled?: boolean;
     onPrev: () => void;
     onNext: () => void;
@@ -205,6 +207,7 @@ export function LogBlockBubble({
           >
             <ChevronRightIcon className="h-3.5 w-3.5 rtl:scale-x-[-1]" />
           </Button>
+          {passageTakes.note && <TakeGuidance note={passageTakes.note} />}
         </div>
       )}
       {steerRetry && (

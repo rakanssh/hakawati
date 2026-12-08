@@ -7,6 +7,8 @@ export interface ActivePassageTakes {
   taleId: string;
   takes: LogEntry[];
   activeIndex: number;
+  /** Writing guidance by take id, for takes a steered retry produced. */
+  notes: Record<string, string>;
 }
 
 interface PassageTakesStoreType {
@@ -35,7 +37,12 @@ export const usePassageTakesStore = create<PassageTakesStoreType>()((set) => ({
         0,
         Math.min(takes.length - 1, next.activeIndex - offset),
       );
-      return { active: { taleId: next.taleId, takes, activeIndex } };
+      const notes = Object.fromEntries(
+        takes.flatMap((take) =>
+          next.notes[take.id] ? [[take.id, next.notes[take.id]]] : [],
+        ),
+      );
+      return { active: { taleId: next.taleId, takes, activeIndex, notes } };
     }),
   setActiveIndex: (index) =>
     set((state) => {
@@ -61,3 +68,10 @@ export const usePassageTakesStore = create<PassageTakesStoreType>()((set) => ({
     }),
   clearTakes: () => set((state) => (state.active ? { active: null } : state)),
 }));
+
+export function activeTakeNote(
+  active: ActivePassageTakes | null,
+): string | undefined {
+  const take = active?.takes[active.activeIndex];
+  return take ? active.notes[take.id] : undefined;
+}
