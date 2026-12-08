@@ -1936,6 +1936,46 @@ async function selectLegacyEntries(
   return entries.map((entry, index) => ({ index, entry }));
 }
 
+const ASCII_TEXT = /^\p{ASCII}*$/u;
+
+async function searchEntryText(
+  taleId: string,
+  needles: string[],
+  beforeIndex: number,
+  limit: number,
+): Promise<IndexedLogEntry[]> {
+  const matches = ({ entry }: IndexedLogEntry) => {
+    const text = entry.text.toLowerCase();
+    return needles.every((needle) => text.includes(needle));
+  };
+  return enqueueLocalOperation(async () => {
+    const db = await getDb();
+    if (!(await hasSplitStorage(db, taleId))) {
+      return (await selectLegacyEntries(db, taleId))
+        .filter((found) => found.index < beforeIndex && matches(found))
+        .reverse()
+        .slice(0, limit);
+    }
+    // SQLite's lower() folds only ASCII, so other needles are matched in JS.
+    const asciiNeedles = needles.filter((needle) => ASCII_TEXT.test(needle));
+    const exact = asciiNeedles.length === needles.length;
+    const found = await selectIndexedEntries(
+      db,
+      taleId,
+      [
+        "tt.entry_start_index < ?",
+        "tt.entry_start_index + CAST(entry.key AS INTEGER) < ?",
+        ...asciiNeedles.map(
+          () => "instr(lower(json_extract(entry.value, '$.text')), ?) > 0",
+        ),
+      ].join(" AND "),
+      [beforeIndex, beforeIndex, ...asciiNeedles],
+      exact ? limit : -1,
+    );
+    return exact ? found : found.filter(matches).slice(0, limit);
+  });
+}
+
 export async function searchLogEntries(
   taleId: string,
   query: string,
@@ -1943,26 +1983,7 @@ export async function searchLogEntries(
 ): Promise<IndexedLogEntry[]> {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
   if (words.length === 0) return [];
-  return enqueueLocalOperation(async () => {
-    const db = await getDb();
-    if (!(await hasSplitStorage(db, taleId))) {
-      return (await selectLegacyEntries(db, taleId))
-        .filter(({ entry }) =>
-          words.every((word) => entry.text.toLowerCase().includes(word)),
-        )
-        .reverse()
-        .slice(0, limit);
-    }
-    return selectIndexedEntries(
-      db,
-      taleId,
-      words
-        .map(() => `instr(lower(json_extract(entry.value, '$.text')), ?) > 0`)
-        .join(" AND "),
-      words,
-      limit,
-    );
-  });
+  return searchEntryText(taleId, words, Number.MAX_SAFE_INTEGER, limit);
 }
 
 export async function searchLogText(
@@ -1973,27 +1994,7 @@ export async function searchLogText(
 ): Promise<IndexedLogEntry[]> {
   const needle = phrase.trim().toLowerCase();
   if (!needle || beforeIndex <= 0 || limit <= 0) return [];
-  return enqueueLocalOperation(async () => {
-    const db = await getDb();
-    if (!(await hasSplitStorage(db, taleId))) {
-      return (await selectLegacyEntries(db, taleId))
-        .filter(
-          ({ index, entry }) =>
-            index < beforeIndex && entry.text.toLowerCase().includes(needle),
-        )
-        .reverse()
-        .slice(0, limit);
-    }
-    return selectIndexedEntries(
-      db,
-      taleId,
-      `tt.entry_start_index < ?
-       AND tt.entry_start_index + CAST(entry.key AS INTEGER) < ?
-       AND instr(lower(json_extract(entry.value, '$.text')), ?) > 0`,
-      [beforeIndex, beforeIndex, needle],
-      limit,
-    );
-  });
+  return searchEntryText(taleId, [needle], beforeIndex, limit);
 }
 
 export async function findLogEntries(

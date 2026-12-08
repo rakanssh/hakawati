@@ -1,3 +1,4 @@
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
 import { getScenarioById } from "@/services/scenario.service";
 import {
   currentSyncSession,
@@ -90,7 +91,7 @@ function pathFor(
     case "scenario_editor":
       return { to: `/scenarios/${need()}/edit` };
     case "new_scenario":
-      return { to: "/scenarios/new" };
+      return { to: NEW_SCENARIO_PATH };
     case "catalog_scenario":
       return { to: `/scenarios/catalog/${need()}` };
     case "quickstart":

@@ -1,4 +1,5 @@
-export const STORY_CARD_TITLE_MAX = 60;
+import { isTextEntry } from "./keyboard";
+const STORY_CARD_TITLE_MAX = 60;
 
 export interface PassageSelection {
   text: string;
@@ -26,8 +27,7 @@ export function readPassageSelection(
   const range = selection.getRangeAt(0);
   const ancestor = elementOf(range.commonAncestorContainer);
   if (!ancestor || !container.contains(ancestor)) return null;
-  if (ancestor.closest("[contenteditable='true'], input, textarea"))
-    return null;
+  if (isTextEntry(ancestor)) return null;
   return { text, rect: range.getBoundingClientRect() };
 }
 

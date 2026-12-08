@@ -13,8 +13,13 @@ import {
   RefreshCwIcon,
 } from "lucide-react";
 import { useTaleStore } from "@/store/useTaleStore";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, type PointerEvent } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
+import {
+  ESCAPE_LAYER_SELECTOR,
+  isDialogOpen,
+  isTextEntry,
+} from "@/lib/keyboard";
 import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { SteerRetryPopover } from "./steer-retry-popover";
@@ -55,18 +60,19 @@ export function useLogControlShortcuts({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const hasOpenDialog = document.querySelector(
-        '[role="dialog"], [role="alertdialog"], [aria-modal="true"]',
-      );
-      if (hasOpenDialog) return;
+      if (isDialogOpen()) return;
 
       if (e.key === "Escape" && loading && handleStop) {
+        if (document.querySelector(ESCAPE_LAYER_SELECTOR)) return;
         e.preventDefault();
         handleStop();
         return;
       }
 
-      const target = e.target as HTMLElement | null;
+      const typing = isTextEntry(e.target);
+      const inComposer =
+        e.target instanceof Element &&
+        e.target.hasAttribute("data-composer-input");
       const isRetryKey = e.code === "KeyR" || e.key.toLowerCase() === "r";
       const isSteerRetryShortcut =
         isRetryKey &&
@@ -75,15 +81,7 @@ export function useLogControlShortcuts({
         !e.altKey &&
         !e.repeat;
 
-      if (
-        isSteerRetryShortcut &&
-        onOpenSteerRetry &&
-        (!target ||
-          target.hasAttribute?.("data-composer-input") ||
-          (target.tagName !== "INPUT" &&
-            target.tagName !== "TEXTAREA" &&
-            !target.isContentEditable))
-      ) {
+      if (isSteerRetryShortcut && onOpenSteerRetry && (!typing || inComposer)) {
         e.preventDefault();
         if (!loading && !saving && !disabled) {
           onOpenSteerRetry();
@@ -91,15 +89,7 @@ export function useLogControlShortcuts({
         return;
       }
 
-      // Prevent keybinds from firing if user is typing in an input/textarea
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (typing) return;
 
       if (e.key === "z" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
         e.preventDefault();
@@ -155,8 +145,8 @@ interface RetryControlProps {
   disabled?: boolean;
   /** Names the action beside its icon; hidden again in a narrow composer. */
   showLabel?: boolean;
-  steerOpen?: boolean;
-  onSteerOpenChange?: (open: boolean) => void;
+  steerOpen: boolean;
+  onSteerOpenChange: (open: boolean) => void;
 }
 
 export function RetryControl({
@@ -166,13 +156,10 @@ export function RetryControl({
   saving = false,
   disabled = false,
   showLabel = false,
-  steerOpen,
-  onSteerOpenChange,
+  steerOpen: open,
+  onSteerOpenChange: setOpen,
 }: RetryControlProps) {
   const { t } = useLingui();
-  const [internalOpen, setInternalOpen] = useState(false);
-  const open = steerOpen ?? internalOpen;
-  const setOpen = onSteerOpenChange ?? setInternalOpen;
   const isDisabled = loading || saving || disabled;
 
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

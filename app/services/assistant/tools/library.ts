@@ -1,4 +1,5 @@
 import { copyTextToClipboard, readTextFromClipboard } from "@/lib/clipboard";
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
 import type { LibraryTaleItem } from "@/lib/tale-library";
 import { getTaleHeads } from "@/repositories/tale.repository";
 import {
@@ -273,7 +274,7 @@ export function createLibraryTools(
             const scenario = deserializeScenarioExport(
               await readTextFromClipboard(),
             );
-            await ui.navigate("/scenarios/new", {
+            await ui.navigate(NEW_SCENARIO_PATH, {
               state: { importedScenario: scenario },
             });
             return {

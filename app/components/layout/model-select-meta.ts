@@ -9,7 +9,6 @@ function formatUSD(value: number, maximumFractionDigits: number) {
   }).format(value);
 }
 
-/** Speech models priced per audio unit rather than per token. */
 function audioUnitPrice(role: ModelRole, model: LLMModel) {
   if (role !== "speechToText" && role !== "textToSpeech") return undefined;
   const prompt = readPrice(model.pricing?.prompt);

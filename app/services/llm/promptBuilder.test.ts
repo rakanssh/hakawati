@@ -339,7 +339,7 @@ describe("promptBuilder", () => {
       expect(hasContinueNote).toBe(true);
     });
 
-    it("should inject an ephemeral steerNote into lateMeta without adding it to log", async () => {
+    it("should send the steer note as writing guidance right before the user turn", async () => {
       const result = await buildMessage({
         log: [],
         stats: [],

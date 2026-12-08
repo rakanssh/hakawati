@@ -13,6 +13,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { SparkIdeas } from "@/hooks/useSparkIdeas";
+import { keepFocus } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import { LogEntryMode } from "@/types/log.type";
 
@@ -22,10 +23,6 @@ const IDEA_ICONS = {
 };
 
 const SKELETON_WIDTHS = ["w-3/5", "w-4/5", "w-1/2"];
-
-function keepTypingFocus(event: React.MouseEvent) {
-  event.preventDefault();
-}
 
 interface SparkButtonProps {
   spark: SparkIdeas;
@@ -50,7 +47,7 @@ export function SparkButton({
           aria-label={t`Ideas`}
           aria-expanded={spark.open}
           disabled={disabled}
-          onMouseDown={keepTypingFocus}
+          onMouseDown={keepFocus}
           onClick={onToggle}
           className={cn(
             "flex shrink-0 items-center justify-center gap-1.5 rounded-xs text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
@@ -133,7 +130,7 @@ export function SparkIdeaList({ spark, isMobilePlatform }: SparkIdeaListProps) {
                   type="button"
                   data-spark-idea=""
                   data-highlighted={spark.highlight === index ? "" : undefined}
-                  onMouseDown={keepTypingFocus}
+                  onMouseDown={keepFocus}
                   onClick={() => spark.pick(idea)}
                   className={cn(
                     rowClass,
@@ -155,7 +152,7 @@ export function SparkIdeaList({ spark, isMobilePlatform }: SparkIdeaListProps) {
         <button
           type="button"
           aria-label={t`Close`}
-          onMouseDown={keepTypingFocus}
+          onMouseDown={keepFocus}
           onClick={spark.close}
           className={iconButtonClass}
         >
@@ -164,7 +161,7 @@ export function SparkIdeaList({ spark, isMobilePlatform }: SparkIdeaListProps) {
         <button
           type="button"
           aria-label={t`More ideas`}
-          onMouseDown={keepTypingFocus}
+          onMouseDown={keepFocus}
           onClick={spark.more}
           disabled={spark.status === "loading"}
           className={iconButtonClass}

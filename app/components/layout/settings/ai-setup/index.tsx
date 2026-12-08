@@ -36,7 +36,7 @@ function RoleDescription({ role }: { role: ModelRole }) {
     case "narrator":
       return <Trans>Writes the story</Trans>;
     case "utility":
-      return <Trans>Scenarios, story cards, summaries</Trans>;
+      return <Trans>Story cards, summaries, ideas</Trans>;
     case "hakawati":
       return <Trans>Edits tales and scenarios</Trans>;
     default:

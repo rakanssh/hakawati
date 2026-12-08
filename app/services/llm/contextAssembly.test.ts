@@ -341,6 +341,19 @@ function gm(id: string, text: string, chainId = id): LogEntry {
   return { id, role: LogEntryRole.GM, mode: LogEntryMode.STORY, text, chainId };
 }
 
+function card(id: string, trigger: string, isPinned = false): StoryCard {
+  return {
+    id,
+    title: id,
+    content: `Lore for ${id}.`,
+    triggers: [trigger],
+    category: StorybookCategory.CHARACTER,
+    isPinned,
+    createdAt: 0,
+    updatedAt: 0,
+  };
+}
+
 describe("assembleContextMessages", () => {
   beforeEach(() => {
     tokenizer.recording = false;
@@ -387,16 +400,6 @@ describe("assembleContextMessages", () => {
   }, 30_000);
 
   it("sends cards named in the player's current entry", () => {
-    const card = (id: string, trigger: string): StoryCard => ({
-      id,
-      title: id,
-      content: `About ${id}.`,
-      triggers: [trigger],
-      category: StorybookCategory.CHARACTER,
-      isPinned: false,
-      createdAt: 0,
-      updatedAt: 0,
-    });
     const params: AssembleContextMessagesParams = {
       log: [gm("gm-1", "The gate creaks open.")],
       storyCards: [card("Mira", "mira"), card("Gate", "gate")],
@@ -410,11 +413,11 @@ describe("assembleContextMessages", () => {
         message.content.startsWith("**Relevant StoryBook:**"),
       )?.content;
 
-    expect(storyBook(assemble(params))).toContain("About Mira.");
-    expect(storyBook(assemble(params))).toContain("About Gate.");
+    expect(storyBook(assemble(params))).toContain("Lore for Mira.");
+    expect(storyBook(assemble(params))).toContain("Lore for Gate.");
     expect(
       storyBook(assemble({ ...params, currentText: undefined })),
-    ).not.toContain("About Mira.");
+    ).not.toContain("Lore for Mira.");
   });
 
   it("counts a continued GM reply as the joined text the model receives", () => {
@@ -724,21 +727,11 @@ describe("assembleContextMessages", () => {
     });
 
     it("limits card triggers to recent verbatim messages alongside memory chapters", () => {
-      const lore = (id: string, trigger: string): StoryCard => ({
-        id,
-        title: id,
-        content: `Lore for ${id}.`,
-        triggers: [trigger],
-        category: StorybookCategory.CHARACTER,
-        isPinned: false,
-        createdAt: 0,
-        updatedAt: 0,
-      });
       const params = (
         cardScanDepth: number | null,
       ): AssembleContextMessagesParams => ({
         ...request(story(), 260),
-        storyCards: [lore("Nadia", "nadia"), lore("Ledger", "ledger")],
+        storyCards: [card("Nadia", "nadia"), card("Ledger", "ledger")],
         cardScanDepth,
       });
       const storyBook = (result: { messages: ChatMessage[] }) =>
@@ -828,16 +821,6 @@ describe("assembleContextMessages", () => {
   });
 
   describe("card scan depth", () => {
-    const card = (id: string, trigger: string): StoryCard => ({
-      id,
-      title: id,
-      content: `Lore for ${id}.`,
-      triggers: [trigger],
-      category: StorybookCategory.CHARACTER,
-      isPinned: false,
-      createdAt: 0,
-      updatedAt: 0,
-    });
     const request = (
       cardScanDepth?: number | null,
     ): AssembleContextMessagesParams => ({
@@ -895,21 +878,6 @@ describe("assembleContextMessages", () => {
   });
 
   describe("prompt cache stability", () => {
-    const card = (
-      id: string,
-      trigger: string,
-      isPinned = false,
-    ): StoryCard => ({
-      id,
-      title: id,
-      content: `Lore for ${id}.`,
-      triggers: [trigger],
-      category: StorybookCategory.CHARACTER,
-      isPinned,
-      createdAt: 0,
-      updatedAt: 0,
-    });
-
     it("keeps leading system and history identical when triggered cards change", () => {
       const baseParams: Omit<
         AssembleContextMessagesParams,

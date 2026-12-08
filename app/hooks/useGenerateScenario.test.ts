@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssistantStore } from "@/store/useAssistantStore";
 import { useStoryPanelStore } from "@/store/useStoryPanelStore";
-import { NEW_SCENARIO_PATH, useGenerateScenario } from "./useGenerateScenario";
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
+import { useGenerateScenario } from "./useGenerateScenario";
 
 const mocks = vi.hoisted(() => ({
   calls: [] as string[],

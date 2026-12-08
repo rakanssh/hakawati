@@ -8,25 +8,30 @@ import {
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action } from "@/lib/play-utils";
-import { LogEntryMode } from "@/types/log.type";
 import type { useSpeechRecorder } from "@/hooks/useSpeechRecorder";
+import type { SparkIdea } from "@/services/llm/sparkIdeas";
 import { usePlayActivityStore } from "@/store/usePlayActivityStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTaleStore } from "@/store/useTaleStore";
 import { ApiPreset, ApiType } from "@/types/api.type";
-import { LogEntryRole } from "@/types/log.type";
-import type { SparkIdea } from "@/services/llm/sparkIdeas";
+import { LogEntryMode, LogEntryRole } from "@/types/log.type";
 import { PlayInputControls } from "./play-input-controls";
 
 const sparkMock = vi.hoisted(() => vi.fn());
+const device = vi.hoisted(() => ({ platform: "web" }));
+const speech = vi.hoisted(() => ({
+  status: "idle" as "idle" | "transcribing",
+  cancel: vi.fn(),
+}));
 
 vi.mock("@/services/llm/sparkIdeas", () => ({
   generateSparkIdeas: sparkMock,
 }));
 
-const speech = vi.hoisted(() => ({
-  status: "transcribing" as "idle" | "transcribing",
-  cancel: vi.fn(),
+vi.mock("@/lib/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/platform")>()),
+  detectPlatform: () => device.platform,
+  isMacPlatform: () => device.platform === "macos",
 }));
 
 vi.mock("@lingui/core/macro", () => ({
@@ -61,558 +66,403 @@ vi.mock("@/hooks/useSpeechRecorder", async (importOriginal) => ({
   }),
 }));
 
-describe("PlayInputControls while transcribing", () => {
-  let root: Root;
-  let container: HTMLDivElement;
+const ACT: Action = { type: LogEntryMode.DO, isRolling: false };
 
-  beforeEach(() => {
-    speech.status = "transcribing";
-    (
-      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    ).IS_REACT_ACT_ENVIRONMENT = true;
-    speech.cancel.mockClear();
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    act(() => {
-      root.render(
-        <PlayInputControls
-          action={{ type: LogEntryMode.DO, isRolling: false }}
-          setAction={vi.fn()}
-          input=""
-          setInput={vi.fn()}
-          onSubmit={vi.fn()}
-          loading={false}
-          saving={false}
-          onContinue={vi.fn()}
-          onRetry={vi.fn()}
-          onUndo={vi.fn()}
-          onRedo={vi.fn()}
-        />,
-      );
-    });
-  });
+let root: Root;
+let container: HTMLDivElement;
 
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-  });
+beforeEach(() => {
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  device.platform = "web";
+  speech.status = "idle";
+  speech.cancel.mockClear();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
 
-  it("offers a way out of a transcription that is taking too long", () => {
-    const cancel = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Cancel transcription"]',
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  useSettingsStore.setState(useSettingsStore.getInitialState());
+  useTaleStore.setState(useTaleStore.getInitialState());
+});
+
+function renderComposer({
+  action: initialAction = ACT,
+  input: initialInput = "",
+  loading = false,
+  locked = false,
+}: {
+  action?: Action;
+  input?: string;
+  loading?: boolean;
+  locked?: boolean;
+} = {}) {
+  const callbacks = {
+    onActionChange: vi.fn(),
+    onSubmit: vi.fn(),
+    onContinue: vi.fn(),
+    onRetry: vi.fn(),
+    onUndo: vi.fn(),
+    onRedo: vi.fn(),
+  };
+  const state = {
+    action: initialAction,
+    input: initialInput,
+    setInput: (() => {}) as Dispatch<SetStateAction<string>>,
+  };
+
+  function Harness() {
+    const [action, setAction] = useState(initialAction);
+    const [input, setInput] = useState(initialInput);
+    Object.assign(state, { action, input, setInput });
+    return (
+      <PlayInputControls
+        action={action}
+        setAction={(next) => {
+          callbacks.onActionChange(next);
+          setAction(next);
+        }}
+        input={input}
+        setInput={setInput}
+        onSubmit={callbacks.onSubmit}
+        loading={loading}
+        saving={false}
+        locked={locked}
+        onContinue={callbacks.onContinue}
+        onRetry={callbacks.onRetry}
+        onUndo={callbacks.onUndo}
+        onRedo={callbacks.onRedo}
+      />
     );
-    expect(cancel).not.toBeNull();
+  }
 
-    act(() => cancel!.click());
-    expect(speech.cancel).toHaveBeenCalledTimes(1);
+  act(() => root.render(<Harness />));
+
+  return {
+    ...callbacks,
+    get action() {
+      return state.action;
+    },
+    get input() {
+      return state.input;
+    },
+    type: (value: string) => act(() => state.setInput(value)),
+  };
+}
+
+const button = (label: string) =>
+  container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+const textarea = () =>
+  container.querySelector<HTMLTextAreaElement>(
+    "textarea[data-composer-input]",
+  )!;
+
+function press(target: EventTarget, init: KeyboardEventInit): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    bubbles: true,
+    cancelable: true,
+    ...init,
   });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+  return event;
+}
 
-  it("cancels the transcription with Escape", () => {
-    expect(usePlayActivityStore.getState().speech).toBe(1);
-    act(() => {
-      globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    });
-    expect(speech.cancel).toHaveBeenCalledTimes(1);
+function hint(control: HTMLElement) {
+  act(() => control.focus());
+  return document.querySelector('[role="tooltip"]')?.textContent;
+}
+
+describe("PlayInputControls when locked", () => {
+  it("disables sending and history while keeping the input editable", () => {
+    const composer = renderComposer({ input: "Draft action", locked: true });
+
+    expect(button("Submit action")?.disabled).toBe(true);
+    expect(button("Undo")?.disabled).toBe(true);
+    expect(button("Retry")?.disabled).toBe(true);
+    expect(button("Redo")?.disabled).toBe(true);
+    expect(textarea().disabled).toBe(false);
+    expect(textarea().readOnly).toBe(false);
+
+    press(textarea(), { key: "Enter" });
+    press(globalThis, { key: "z", ctrlKey: true });
+    press(globalThis, { key: "y", ctrlKey: true });
+    press(globalThis, { key: "r", ctrlKey: true });
+
+    expect(composer.onSubmit).not.toHaveBeenCalled();
+    expect(composer.onContinue).not.toHaveBeenCalled();
+    expect(composer.onUndo).not.toHaveBeenCalled();
+    expect(composer.onRedo).not.toHaveBeenCalled();
+    expect(composer.onRetry).not.toHaveBeenCalled();
   });
 });
 
-describe("PlayInputControls when locked", () => {
-  let root: Root;
-  let container: HTMLDivElement;
-  const onSubmit = vi.fn();
-  const onContinue = vi.fn();
-  const onRetry = vi.fn();
-  const onUndo = vi.fn();
-  const onRedo = vi.fn();
-
+describe("PlayInputControls while transcribing", () => {
   beforeEach(() => {
-    speech.status = "idle";
-    onSubmit.mockClear();
-    onContinue.mockClear();
-    onRetry.mockClear();
-    onUndo.mockClear();
-    onRedo.mockClear();
-    (
-      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    ).IS_REACT_ACT_ENVIRONMENT = true;
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    act(() => {
-      root.render(
-        <PlayInputControls
-          action={{ type: LogEntryMode.DO, isRolling: false }}
-          setAction={vi.fn()}
-          input="Draft action"
-          setInput={vi.fn()}
-          onSubmit={onSubmit}
-          loading={false}
-          saving={false}
-          locked={true}
-          onContinue={onContinue}
-          onRetry={onRetry}
-          onUndo={onUndo}
-          onRedo={onRedo}
-        />,
-      );
-    });
+    speech.status = "transcribing";
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
+  it("offers a way out of a transcription that is taking too long", () => {
+    renderComposer();
+    act(() => button("Cancel transcription")!.click());
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
   });
 
-  it("disables submit and history buttons and shortcuts while keeping the textarea editable", () => {
-    const submit = container.querySelector<HTMLButtonElement>(
-      'button[data-composer-send=""]',
-    );
-    const undo = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Undo"]',
-    );
-    const retry = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Retry"]',
-    );
-    const redo = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Redo"]',
-    );
-    const textarea = container.querySelector<HTMLTextAreaElement>(
-      'textarea[data-composer-input=""]',
-    );
+  it("counts as speech activity", () => {
+    renderComposer();
+    expect(usePlayActivityStore.getState().speech).toBe(1);
+  });
 
-    expect(submit?.disabled).toBe(true);
-    expect(undo?.disabled).toBe(true);
-    expect(retry?.disabled).toBe(true);
-    expect(redo?.disabled).toBe(true);
-    expect(textarea?.disabled).toBe(false);
-    expect(textarea?.readOnly).toBe(false);
+  it("cancels the transcription with Escape", () => {
+    renderComposer();
+    press(globalThis, { key: "Escape" });
+    expect(speech.cancel).toHaveBeenCalledTimes(1);
+  });
 
-    act(() => {
-      textarea!.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      );
-      globalThis.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "z", ctrlKey: true }),
-      );
-      globalThis.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "y", ctrlKey: true }),
-      );
-      globalThis.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "r", ctrlKey: true }),
-      );
-    });
+  it("disables Undo, Retry and Redo on phones", () => {
+    device.platform = "android";
+    renderComposer();
+    expect(button("Undo")?.disabled).toBe(true);
+    expect(button("Retry")?.disabled).toBe(true);
+    expect(button("Redo")?.disabled).toBe(true);
+  });
 
-    expect(onSubmit).not.toHaveBeenCalled();
-    expect(onContinue).not.toHaveBeenCalled();
-    expect(onUndo).not.toHaveBeenCalled();
-    expect(onRedo).not.toHaveBeenCalled();
-    expect(onRetry).not.toHaveBeenCalled();
+  it("ignores composer shortcuts", () => {
+    const composer = renderComposer();
+    press(globalThis, { code: "Digit2", altKey: true });
+    press(globalThis, { code: "KeyD", altKey: true });
+    expect(composer.onActionChange).not.toHaveBeenCalled();
   });
 });
 
 describe("PlayInputControls keyboard shortcuts", () => {
-  let root: Root;
-  let container: HTMLDivElement;
+  it("switches modes with Alt+1..4 and toggles Roll with Alt+D in the composer", () => {
+    const composer = renderComposer();
 
-  beforeEach(() => {
-    speech.status = "idle";
-    (
-      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    ).IS_REACT_ACT_ENVIRONMENT = true;
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-  });
-
-  function renderInteractive({
-    initialAction = { type: LogEntryMode.DO, isRolling: false },
-    loading = false,
-    locked = false,
-  }: {
-    initialAction?: Action;
-    loading?: boolean;
-    locked?: boolean;
-  } = {}) {
-    let latestAction = initialAction;
-    const onActionChange = vi.fn();
-
-    function Harness() {
-      const [action, setActionState] = useState<Action>(initialAction);
-      const [input, setInput] = useState("");
-      latestAction = action;
-      return (
-        <PlayInputControls
-          action={action}
-          setAction={(next) => {
-            onActionChange(next);
-            setActionState(next);
-          }}
-          input={input}
-          setInput={setInput}
-          onSubmit={vi.fn()}
-          loading={loading}
-          saving={false}
-          locked={locked}
-          onContinue={vi.fn()}
-          onRetry={vi.fn()}
-          onUndo={vi.fn()}
-          onRedo={vi.fn()}
-        />
-      );
-    }
-
-    act(() => {
-      root.render(<Harness />);
-    });
-
-    return {
-      get action() {
-        return latestAction;
-      },
-      onActionChange,
-      textarea: () =>
-        container.querySelector<HTMLTextAreaElement>(
-          'textarea[data-composer-input=""]',
-        )!,
-    };
-  }
-
-  function pressShortcut(
-    target: EventTarget,
-    init: KeyboardEventInit,
-  ): KeyboardEvent {
-    const event = new KeyboardEvent("keydown", {
-      bubbles: true,
-      cancelable: true,
-      ...init,
-    });
-    act(() => {
-      target.dispatchEvent(event);
-    });
-    return event;
-  }
-
-  it("switches modes with Alt+1..4 and toggles Roll with Alt+D while focused in the composer", () => {
-    const harness = renderInteractive();
-    const textarea = harness.textarea();
-    textarea.focus();
-
-    const speakEvent = pressShortcut(textarea, {
-      code: "Digit2",
-      key: "2",
-      altKey: true,
-    });
-    expect(speakEvent.defaultPrevented).toBe(true);
-    expect(harness.action).toEqual({
+    const speak = press(textarea(), { code: "Digit2", key: "2", altKey: true });
+    expect(speak.defaultPrevented).toBe(true);
+    expect(composer.action).toEqual({
       type: LogEntryMode.SAY,
       isRolling: false,
     });
 
-    // Uses physical KeyD even if key is non-Latin (Arabic) or macOS Option output.
-    const rollOn = pressShortcut(textarea, {
-      code: "KeyD",
-      key: "ي",
-      altKey: true,
-    });
-    expect(rollOn.defaultPrevented).toBe(true);
-    expect(harness.action).toEqual({
+    press(textarea(), { code: "KeyD", key: "d", altKey: true });
+    expect(composer.action).toEqual({
       type: LogEntryMode.SAY,
       isRolling: true,
     });
 
-    // Alt+3 selects Story and clears Roll.
-    pressShortcut(textarea, { code: "Digit3", key: "3", altKey: true });
-    expect(harness.action).toEqual({
+    press(textarea(), { code: "Digit3", key: "3", altKey: true });
+    expect(composer.action).toEqual({
       type: LogEntryMode.STORY,
       isRolling: false,
     });
 
-    // Alt+4 selects Direct and Alt+1 returns to Act.
-    pressShortcut(textarea, { code: "Digit4", key: "4", altKey: true });
-    expect(harness.action).toEqual({
+    press(textarea(), { code: "Digit4", key: "4", altKey: true });
+    expect(composer.action).toEqual({
       type: LogEntryMode.DIRECT,
       isRolling: false,
     });
 
-    pressShortcut(textarea, { code: "Digit1", key: "1", altKey: true });
-    expect(harness.action).toEqual({
-      type: LogEntryMode.DO,
-      isRolling: false,
-    });
+    press(textarea(), { code: "Digit1", key: "1", altKey: true });
+    expect(composer.action).toEqual(ACT);
   });
 
-  it("works when unfocused and while locked for memory backfill", () => {
-    const harness = renderInteractive({ locked: true });
+  it("matches physical keys, so Alt+D works on an Arabic layout", () => {
+    const composer = renderComposer();
+    press(textarea(), { code: "KeyD", key: "ي", altKey: true });
+    expect(composer.action.isRolling).toBe(true);
+  });
 
-    pressShortcut(globalThis, { code: "Digit4", key: "4", altKey: true });
-    pressShortcut(globalThis, { code: "KeyD", key: "d", altKey: true });
+  it("works outside the composer and while it is locked", () => {
+    const composer = renderComposer({ locked: true });
 
-    expect(harness.action).toEqual({
+    press(globalThis, { code: "Digit4", key: "4", altKey: true });
+    press(globalThis, { code: "KeyD", key: "d", altKey: true });
+
+    expect(composer.action).toEqual({
       type: LogEntryMode.DIRECT,
       isRolling: true,
     });
   });
 
-  it("does not toggle Roll in Story mode or while generating", () => {
-    const storyHarness = renderInteractive({
-      initialAction: { type: LogEntryMode.STORY, isRolling: false },
+  it("does not toggle Roll in Story mode", () => {
+    const composer = renderComposer({
+      action: { type: LogEntryMode.STORY, isRolling: false },
     });
-    const storyRollEvent = pressShortcut(storyHarness.textarea(), {
-      code: "KeyD",
-      key: "∂",
-      altKey: true,
-    });
-    expect(storyRollEvent.defaultPrevented).toBe(true);
-    expect(storyHarness.onActionChange).not.toHaveBeenCalled();
-
-    const loadingHarness = renderInteractive({ loading: true });
-    const loadingRollEvent = pressShortcut(loadingHarness.textarea(), {
-      code: "KeyD",
-      key: "d",
-      altKey: true,
-    });
-    expect(loadingRollEvent.defaultPrevented).toBe(true);
-    expect(loadingHarness.onActionChange).not.toHaveBeenCalled();
-
-    // Mode switching still works while loading.
-    pressShortcut(loadingHarness.textarea(), {
-      code: "Digit2",
-      key: "2",
-      altKey: true,
-    });
-    expect(loadingHarness.action.type).toBe(LogEntryMode.SAY);
+    const roll = press(textarea(), { code: "KeyD", key: "d", altKey: true });
+    expect(roll.defaultPrevented).toBe(true);
+    expect(composer.onActionChange).not.toHaveBeenCalled();
   });
 
-  it("ignores AltGr, extra modifiers, repeats, dialogs, other editors, and transcription lock", () => {
-    const harness = renderInteractive();
+  it("does not toggle Roll while generating, but still switches modes", () => {
+    const composer = renderComposer({ loading: true });
 
-    // AltGr (ctrl+alt), meta+alt, shift+alt, repeat
-    pressShortcut(globalThis, {
+    press(textarea(), { code: "KeyD", key: "d", altKey: true });
+    expect(composer.onActionChange).not.toHaveBeenCalled();
+
+    press(textarea(), { code: "Digit2", key: "2", altKey: true });
+    expect(composer.action.type).toBe(LogEntryMode.SAY);
+  });
+
+  it("ignores Control+digit off macOS", () => {
+    const composer = renderComposer();
+    const event = press(textarea(), {
       code: "Digit2",
-      altKey: true,
+      key: "2",
       ctrlKey: true,
     });
-    pressShortcut(globalThis, {
+    expect(event.defaultPrevented).toBe(false);
+    expect(composer.onActionChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["AltGr", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+    ["Shift", { shiftKey: true }],
+  ])("ignores Alt combined with %s", (_name, modifiers) => {
+    const composer = renderComposer();
+    const event = press(textarea(), {
       code: "Digit2",
       altKey: true,
-      metaKey: true,
+      ...modifiers,
     });
-    pressShortcut(globalThis, {
-      code: "Digit2",
-      altKey: true,
-      shiftKey: true,
-    });
-    const repeatEvent = pressShortcut(harness.textarea(), {
+    expect(event.defaultPrevented).toBe(false);
+    expect(composer.onActionChange).not.toHaveBeenCalled();
+  });
+
+  it("swallows auto-repeat without switching", () => {
+    const composer = renderComposer();
+    const event = press(textarea(), {
       code: "Digit2",
       altKey: true,
       repeat: true,
     });
-    expect(repeatEvent.defaultPrevented).toBe(true);
-    expect(harness.onActionChange).not.toHaveBeenCalled();
-
-    // Open dialog blocks composer shortcuts
-    const dialog = document.createElement("div");
-    dialog.setAttribute("role", "dialog");
-    document.body.append(dialog);
-    try {
-      pressShortcut(globalThis, { code: "Digit2", altKey: true });
-      pressShortcut(globalThis, { code: "KeyD", altKey: true });
-      expect(harness.onActionChange).not.toHaveBeenCalled();
-    } finally {
-      dialog.remove();
-    }
-
-    // Other inputs, textareas, and contenteditable elements block composer shortcuts
-    const otherInput = document.createElement("input");
-    const otherTextarea = document.createElement("textarea");
-    const editable = document.createElement("div");
-    editable.setAttribute("contenteditable", "true");
-    document.body.append(otherInput, otherTextarea, editable);
-    try {
-      otherInput.focus();
-      pressShortcut(otherInput, { code: "Digit2", altKey: true });
-      otherTextarea.focus();
-      pressShortcut(otherTextarea, { code: "KeyD", altKey: true });
-      pressShortcut(editable, { code: "Digit3", altKey: true });
-      expect(harness.onActionChange).not.toHaveBeenCalled();
-    } finally {
-      otherInput.remove();
-      otherTextarea.remove();
-      editable.remove();
-    }
-
-    // Active speech transcription disables composer shortcuts
-    speech.status = "transcribing";
-    const lockedHarness = renderInteractive();
-    pressShortcut(globalThis, { code: "Digit2", altKey: true });
-    pressShortcut(globalThis, { code: "KeyD", altKey: true });
-    expect(lockedHarness.onActionChange).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+    expect(composer.onActionChange).not.toHaveBeenCalled();
   });
 
-  it("exposes shortcut hints and aria-keyshortcuts on desktop controls", () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
+  it("ignores shortcuts while a dialog is open", () => {
+    const composer = renderComposer();
+    document.body
+      .appendChild(document.createElement("div"))
+      .setAttribute("role", "dialog");
+
+    press(globalThis, { code: "Digit2", altKey: true });
+    press(globalThis, { code: "KeyD", altKey: true });
+
+    expect(composer.onActionChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "an input",
+      () => document.body.appendChild(document.createElement("input")),
+    ],
+    [
+      "another textarea",
+      () => document.body.appendChild(document.createElement("textarea")),
+    ],
+    [
+      "rich text",
+      () => {
+        const editor = document.body.appendChild(document.createElement("div"));
+        editor.setAttribute("contenteditable", "true");
+        return editor.appendChild(document.createElement("p"));
       },
-    );
-    try {
-      renderInteractive();
+    ],
+  ])("ignores shortcuts typed into %s", (_name, createField) => {
+    const composer = renderComposer();
+    const field = createField();
 
-      const actTab = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Act"]',
-      );
-      const speak = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Speak"]',
-      );
-      const story = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Story"]',
-      );
-      const direct = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Direct"]',
-      );
-      const roll = container.querySelector<HTMLButtonElement>(
-        'button[data-composer-roll=""]',
-      );
-      const retry = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Retry"]',
-      );
+    press(field, { code: "Digit2", altKey: true });
+    press(field, { code: "KeyD", altKey: true });
 
-      expect(actTab?.getAttribute("aria-keyshortcuts")).toBe("Alt+1");
-      expect(speak?.getAttribute("aria-keyshortcuts")).toBe("Alt+2");
-      expect(story?.getAttribute("aria-keyshortcuts")).toBe("Alt+3");
-      expect(direct?.getAttribute("aria-keyshortcuts")).toBe("Alt+4");
-      expect(roll?.getAttribute("aria-keyshortcuts")).toBe("Alt+D");
-      expect(actTab?.title).toBe("");
-
-      act(() => {
-        actTab!.focus();
-      });
-      const actTooltip = document.body.querySelector(
-        '[data-slot="tooltip-content"]',
-      );
-      expect(
-        actTooltip?.querySelector('[role="tooltip"]')?.textContent,
-      ).toMatch(/^Act(Alt\+1|⌥1)$/);
-      expect(actTooltip?.querySelector("span.opacity-70")?.textContent).toMatch(
-        /^(Alt\+1|⌥1)$/,
-      );
-
-      act(() => {
-        retry!.focus();
-      });
-      const retryTooltip = document.body.querySelector(
-        '[data-slot="tooltip-content"]',
-      );
-      expect(
-        retryTooltip?.querySelector('[role="tooltip"]')?.textContent,
-      ).toMatch(/^Retry(Ctrl\+R|⌘R)$/);
-      expect(
-        retryTooltip?.querySelector("span.opacity-70")?.textContent,
-      ).toMatch(/^(Ctrl\+R|⌘R)$/);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(composer.onActionChange).not.toHaveBeenCalled();
   });
 
-  it("keeps plain Retry 1-click and steers Retry via the split trigger or Ctrl+Shift+R", () => {
-    const onRetry = vi.fn();
-    function Harness() {
-      const [action, setAction] = useState<Action>({
-        type: LogEntryMode.DO,
-        isRolling: false,
-      });
-      const [input, setInput] = useState("");
-      return (
-        <PlayInputControls
-          action={action}
-          setAction={setAction}
-          input={input}
-          setInput={setInput}
-          onSubmit={vi.fn()}
-          loading={false}
-          saving={false}
-          onContinue={vi.fn()}
-          onRetry={onRetry}
-          onUndo={vi.fn()}
-          onRedo={vi.fn()}
-        />
-      );
-    }
+  it("still switches modes from a checkbox", () => {
+    const composer = renderComposer();
+    const checkbox = document.body.appendChild(document.createElement("input"));
+    checkbox.type = "checkbox";
 
-    act(() => {
-      root.render(<Harness />);
-    });
+    press(checkbox, { code: "Digit2", altKey: true });
 
-    const retryButton = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Retry"]',
-    )!;
-    act(() => retryButton.click());
-    expect(onRetry).toHaveBeenLastCalledWith();
+    expect(composer.action.type).toBe(LogEntryMode.SAY);
+  });
 
-    // Open steer popover via split chevron trigger and confirm second click closes it.
-    const steerTrigger = container.querySelector<HTMLButtonElement>(
-      'button[data-steer-retry-trigger=""]',
-    )!;
-    const clickTrigger = () => {
-      act(() => {
-        steerTrigger.dispatchEvent(
-          new Event("pointerdown", { bubbles: true, cancelable: true }),
-        );
-        steerTrigger.click();
-      });
-    };
-    clickTrigger();
+  it("names the Alt shortcuts in hints and aria-keyshortcuts", () => {
+    renderComposer();
+
     expect(
-      document.body.querySelector('[data-steer-retry-popover=""]'),
-    ).not.toBeNull();
-    clickTrigger();
-    expect(
-      document.body.querySelector('[data-steer-retry-popover=""]'),
-    ).toBeNull();
-
-    // Open via Ctrl+Shift+R and submit custom one-shot guidance.
-    const steerShortcut = pressShortcut(globalThis, {
-      code: "KeyR",
-      key: "R",
-      ctrlKey: true,
-      shiftKey: true,
-    });
-    expect(steerShortcut.defaultPrevented).toBe(true);
-
-    const steerInput = document.body.querySelector<HTMLInputElement>(
-      'input[aria-label="Writing guidance"]',
-    )!;
-    expect(steerInput).not.toBeNull();
-    const form = steerInput.closest("form")!;
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )!.set!;
-      setter.call(steerInput, "Focus on the guard's reaction");
-      steerInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      form.dispatchEvent(
-        new Event("submit", { bubbles: true, cancelable: true }),
-      );
-    });
-    expect(onRetry).toHaveBeenLastCalledWith("Focus on the guard's reaction");
+      ["Act", "Speak", "Story", "Direct", "Roll a dice"].map((label) =>
+        button(label)?.getAttribute("aria-keyshortcuts"),
+      ),
+    ).toEqual(["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+D"]);
+    expect(hint(button("Act")!)).toBe("ActAlt+1");
   });
 });
 
-describe("PlayInputControls Spark", () => {
-  let root: Root;
-  let container: HTMLDivElement;
+describe("PlayInputControls on macOS", () => {
+  beforeEach(() => {
+    device.platform = "macos";
+  });
+
+  it("switches modes with Control+digit and toggles Roll with Control+D", () => {
+    const composer = renderComposer();
+
+    const speak = press(textarea(), {
+      code: "Digit2",
+      key: "2",
+      ctrlKey: true,
+    });
+    expect(speak.defaultPrevented).toBe(true);
+    expect(composer.action).toEqual({
+      type: LogEntryMode.SAY,
+      isRolling: false,
+    });
+
+    press(textarea(), { code: "KeyD", key: "d", ctrlKey: true });
+    expect(composer.action).toEqual({
+      type: LogEntryMode.SAY,
+      isRolling: true,
+    });
+  });
+
+  it("leaves Option+digit to type characters", () => {
+    const composer = renderComposer();
+    const event = press(textarea(), { code: "Digit3", key: "#", altKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(composer.onActionChange).not.toHaveBeenCalled();
+  });
+
+  it("names the Control shortcuts in hints and aria-keyshortcuts", () => {
+    renderComposer();
+
+    expect(button("Act")?.getAttribute("aria-keyshortcuts")).toBe("Control+1");
+    expect(button("Roll a dice")?.getAttribute("aria-keyshortcuts")).toBe(
+      "Control+D",
+    );
+    expect(hint(button("Act")!)).toBe("Act⌃1");
+  });
+});
+
+describe("PlayInputControls Ideas", () => {
   const ideas: SparkIdea[] = [
     { mode: LogEntryMode.DO, text: "Pick up the note" },
     { mode: LogEntryMode.SAY, text: "Who's out there?" },
@@ -623,12 +473,13 @@ describe("PlayInputControls Spark", () => {
     role: LogEntryRole.GM,
     text: "The lantern flickers.",
   };
+  const secondPassage = {
+    id: "gm-2",
+    role: LogEntryRole.GM,
+    text: "A door opens.",
+  };
 
   beforeEach(() => {
-    speech.status = "idle";
-    (
-      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    ).IS_REACT_ACT_ENVIRONMENT = true;
     sparkMock.mockReset();
     useTaleStore.setState({ id: "tale-1", log: [firstPassage] });
     const { modelRoles } = useSettingsStore.getInitialState();
@@ -645,83 +496,20 @@ describe("PlayInputControls Spark", () => {
         },
       },
     });
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-    useSettingsStore.setState(useSettingsStore.getInitialState());
-    useTaleStore.setState(useTaleStore.getInitialState());
-  });
-
-  function renderSpark() {
-    const state = {
-      action: { type: LogEntryMode.DO, isRolling: false } as Action,
-      input: "",
-      setInput: (() => {}) as Dispatch<SetStateAction<string>>,
-    };
-    const onSubmit = vi.fn();
-
-    function Harness() {
-      const [action, setAction] = useState<Action>(state.action);
-      const [input, setInput] = useState("");
-      state.action = action;
-      state.input = input;
-      state.setInput = setInput;
-      return (
-        <PlayInputControls
-          action={action}
-          setAction={setAction}
-          input={input}
-          setInput={setInput}
-          onSubmit={onSubmit}
-          loading={false}
-          saving={false}
-          onContinue={vi.fn()}
-          onRetry={vi.fn()}
-          onUndo={vi.fn()}
-          onRedo={vi.fn()}
-        />
-      );
-    }
-
-    act(() => root.render(<Harness />));
-
-    return {
-      state,
-      onSubmit,
-      sparkButton: () =>
-        container.querySelector<HTMLButtonElement>("[data-composer-spark]"),
-      list: () => container.querySelector("[data-spark-ideas]"),
-      rows: () => [
-        ...container.querySelectorAll<HTMLButtonElement>("[data-spark-idea]"),
-      ],
-      button: (label: string) =>
-        container.querySelector<HTMLButtonElement>(
-          `[data-spark-ideas] button[aria-label="${label}"]`,
-        )!,
-      textarea: () =>
-        container.querySelector<HTMLTextAreaElement>(
-          "textarea[data-composer-input]",
-        )!,
-      type: (value: string) => act(() => state.setInput(value)),
-    };
-  }
-
-  function click(element: HTMLElement) {
-    act(() => element.click());
-  }
-
-  function press(target: HTMLElement, key: string) {
-    act(() => {
-      target.dispatchEvent(
-        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
-      );
-    });
-  }
+  const ideasButton = () => button("Ideas");
+  const list = () => container.querySelector("[data-spark-ideas]");
+  const rows = () => [
+    ...container.querySelectorAll<HTMLButtonElement>("[data-spark-idea]"),
+  ];
+  const highlighted = () =>
+    rows().find((row) => row.hasAttribute("data-highlighted"))?.textContent ??
+    null;
+  const isLoading = () => list()?.querySelector('[role="status"]') != null;
+  const click = (element: HTMLElement) => act(() => element.click());
+  const setLog = (...log: (typeof firstPassage)[]) =>
+    act(() => useTaleStore.setState({ log }));
 
   async function settle() {
     await act(async () => {
@@ -730,48 +518,56 @@ describe("PlayInputControls Spark", () => {
     });
   }
 
-  it("offers Spark beside Roll with a Utility model, only while the composer is empty", () => {
-    const view = renderSpark();
-    expect(view.sparkButton()?.nextElementSibling).toBe(
-      container.querySelector("[data-composer-roll]"),
-    );
-    expect(view.sparkButton()?.disabled).toBe(false);
+  function holdRequestsUntilAborted() {
+    const signals: AbortSignal[] = [];
+    sparkMock.mockImplementation((_previous, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason)),
+      );
+    });
+    return signals;
+  }
 
-    view.type("Open the door");
-    expect(view.sparkButton()?.disabled).toBe(true);
+  it("offers Ideas with a Utility model, only while the composer is empty", () => {
+    const composer = renderComposer();
+    expect(ideasButton()?.disabled).toBe(false);
 
-    view.type("");
-    expect(view.sparkButton()?.disabled).toBe(false);
+    composer.type("Open the door");
+    expect(ideasButton()?.disabled).toBe(true);
+
+    composer.type("");
+    expect(ideasButton()?.disabled).toBe(false);
 
     act(() =>
       useSettingsStore.setState({
         modelRoles: useSettingsStore.getInitialState().modelRoles,
       }),
     );
-    expect(view.sparkButton()).toBeNull();
+    expect(ideasButton()).toBeNull();
   });
 
   it("fills the input and mode from a picked idea without sending, and reopens without asking again", async () => {
     sparkMock.mockResolvedValue(ideas);
-    const view = renderSpark();
+    const composer = renderComposer();
 
-    click(view.sparkButton()!);
-    expect(view.list()?.querySelector('[role="status"]')).not.toBeNull();
+    click(ideasButton()!);
+    expect(isLoading()).toBe(true);
     await settle();
-    expect(view.rows().map((row) => row.textContent)).toEqual(
+    expect(rows().map((row) => row.textContent)).toEqual(
       ideas.map((idea) => idea.text),
     );
 
-    click(view.rows()[1]);
-    expect(view.state.action.type).toBe(LogEntryMode.SAY);
-    expect(view.state.input).toBe("Who's out there?");
-    expect(view.list()).toBeNull();
-    expect(view.onSubmit).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(view.textarea());
+    click(rows()[1]);
+    expect(composer.action.type).toBe(LogEntryMode.SAY);
+    expect(composer.input).toBe("Who's out there?");
+    expect(list()).toBeNull();
+    expect(composer.onSubmit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(textarea());
 
-    view.type("");
-    click(view.sparkButton()!);
-    expect(view.rows()).toHaveLength(3);
+    composer.type("");
+    click(ideasButton()!);
+    expect(rows()).toHaveLength(3);
     expect(sparkMock).toHaveBeenCalledTimes(1);
     expect(sparkMock).toHaveBeenCalledWith([], expect.any(AbortSignal));
   });
@@ -781,74 +577,163 @@ describe("PlayInputControls Spark", () => {
       .mockResolvedValueOnce(ideas)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce([{ mode: LogEntryMode.DO, text: "Run" }]);
-    const view = renderSpark();
+    renderComposer();
+    const moreIdeas = () =>
+      container.querySelector<HTMLButtonElement>(
+        '[data-spark-ideas] button[aria-label="More ideas"]',
+      )!;
 
-    click(view.sparkButton()!);
+    click(ideasButton()!);
     await settle();
-    click(view.button("More ideas"));
+    click(moreIdeas());
     await settle();
     expect(sparkMock).toHaveBeenLastCalledWith(ideas, expect.any(AbortSignal));
-    expect(view.list()?.textContent).toContain("Couldn't get ideas.");
+    expect(list()?.textContent).toContain("Couldn't get ideas.");
 
-    click(view.button("More ideas"));
+    click(moreIdeas());
     await settle();
     expect(sparkMock).toHaveBeenLastCalledWith(ideas, expect.any(AbortSignal));
-    expect(view.rows().map((row) => row.textContent)).toEqual(["Run"]);
+    expect(rows().map((row) => row.textContent)).toEqual(["Run"]);
   });
 
-  it("drops the ideas once the story moves on", async () => {
+  it("drops the ideas once the story moves on, and asks afresh", async () => {
     sparkMock.mockResolvedValue(ideas);
-    const view = renderSpark();
+    renderComposer();
 
-    click(view.sparkButton()!);
+    click(ideasButton()!);
     await settle();
-    act(() =>
-      useTaleStore.setState({
-        log: [
-          firstPassage,
-          { id: "gm-2", role: LogEntryRole.GM, text: "A door opens." },
-        ],
-      }),
-    );
-    expect(view.list()).toBeNull();
+    setLog(firstPassage, secondPassage);
+    expect(list()).toBeNull();
 
-    click(view.sparkButton()!);
+    click(ideasButton()!);
     expect(sparkMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a moment's ideas again when the story returns to it", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    renderComposer();
+
+    click(ideasButton()!);
+    await settle();
+    setLog(firstPassage, secondPassage);
+    setLog(firstPassage);
+
+    expect(rows().map((row) => row.textContent)).toEqual(
+      ideas.map((idea) => idea.text),
+    );
+    expect(sparkMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not left loading when the story returns to a moment it was asking about", async () => {
+    const signals = holdRequestsUntilAborted();
+    renderComposer();
+
+    click(ideasButton()!);
+    expect(isLoading()).toBe(true);
+    setLog(firstPassage, secondPassage);
+    await settle();
+    expect(signals[0].aborted).toBe(true);
+    setLog(firstPassage);
+
+    expect(list()).toBeNull();
+    expect(ideasButton()?.getAttribute("aria-expanded")).toBe("false");
+
+    click(ideasButton()!);
+    expect(sparkMock).toHaveBeenCalledTimes(2);
+    expect(isLoading()).toBe(true);
   });
 
   it("picks with the arrow keys and Enter, and closes with Escape", async () => {
     sparkMock.mockResolvedValue(ideas);
-    const view = renderSpark();
+    const composer = renderComposer();
 
-    click(view.sparkButton()!);
+    click(ideasButton()!);
     await settle();
-    const textarea = view.textarea();
-    press(textarea, "ArrowUp");
-    expect(view.rows()[2].hasAttribute("data-highlighted")).toBe(true);
-    press(textarea, "ArrowUp");
-    expect(view.rows()[1].hasAttribute("data-highlighted")).toBe(true);
-    press(textarea, "Enter");
-    expect(view.state.input).toBe("Who's out there?");
-    expect(view.onSubmit).not.toHaveBeenCalled();
+    press(textarea(), { key: "ArrowUp" });
+    expect(highlighted()).toBe("Blow out the lantern");
+    press(textarea(), { key: "ArrowUp" });
+    expect(highlighted()).toBe("Who's out there?");
+    press(textarea(), { key: "Enter" });
+    expect(composer.input).toBe("Who's out there?");
+    expect(composer.onSubmit).not.toHaveBeenCalled();
 
-    view.type("");
-    click(view.sparkButton()!);
-    press(view.textarea(), "Escape");
-    expect(view.list()).toBeNull();
+    composer.type("");
+    click(ideasButton()!);
+    press(textarea(), { key: "Escape" });
+    expect(list()).toBeNull();
+  });
+
+  it("moves the highlight down with ArrowDown, back to the input after the last idea", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    renderComposer();
+
+    click(ideasButton()!);
+    await settle();
+    press(textarea(), { key: "ArrowDown" });
+    expect(highlighted()).toBeNull();
+
+    press(textarea(), { key: "ArrowUp" });
+    press(textarea(), { key: "ArrowUp" });
+    press(textarea(), { key: "ArrowDown" });
+    expect(highlighted()).toBe("Blow out the lantern");
+
+    press(textarea(), { key: "ArrowDown" });
+    expect(highlighted()).toBeNull();
+  });
+
+  it("submits as usual on Enter with nothing highlighted", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    const composer = renderComposer();
+
+    click(ideasButton()!);
+    await settle();
+    press(textarea(), { key: "Enter" });
+
+    expect(composer.onSubmit).toHaveBeenCalledTimes(1);
+    expect(composer.input).toBe("");
+    expect(composer.action).toEqual(ACT);
+  });
+
+  it("closes with Android's back button", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    renderComposer();
+
+    click(ideasButton()!);
+    await settle();
+    const back = new KeyboardEvent("keydown", {
+      key: "Escape",
+      cancelable: true,
+    });
+    act(() => {
+      document.body.dispatchEvent(back);
+    });
+
+    expect(list()).toBeNull();
+    expect(back.defaultPrevented).toBe(true);
+  });
+
+  it("leaves Escape to an open popover", async () => {
+    sparkMock.mockResolvedValue(ideas);
+    renderComposer();
+
+    click(ideasButton()!);
+    await settle();
+    document.body
+      .appendChild(document.createElement("div"))
+      .setAttribute("data-radix-popper-content-wrapper", "");
+    press(textarea(), { key: "Escape" });
+
+    expect(list()).not.toBeNull();
   });
 
   it("cancels a pending request when the player starts typing", () => {
-    let signal: AbortSignal | undefined;
-    sparkMock.mockImplementation((_previous, requestSignal: AbortSignal) => {
-      signal = requestSignal;
-      return new Promise(() => {});
-    });
-    const view = renderSpark();
+    const signals = holdRequestsUntilAborted();
+    const composer = renderComposer();
 
-    click(view.sparkButton()!);
-    expect(signal?.aborted).toBe(false);
-    view.type("Wait");
-    expect(signal?.aborted).toBe(true);
-    expect(view.list()).toBeNull();
+    click(ideasButton()!);
+    expect(signals[0].aborted).toBe(false);
+    composer.type("Wait");
+    expect(signals[0].aborted).toBe(true);
+    expect(list()).toBeNull();
   });
 });

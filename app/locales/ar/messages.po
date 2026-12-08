@@ -3159,10 +3159,6 @@ msgstr "مفتاح الاسترداد"
 msgid "Redo"
 msgstr "إعادة"
 
-#: app/components/play/log/log-control.tsx:227
-msgid "Redo (Ctrl+Y)"
-msgstr "إعادة (Ctrl+Y)"
-
 #: app/components/play/story-panel/story-memory-section.tsx:128
 msgid "Redo summary"
 msgstr "إعادة التلخيص"
@@ -3372,10 +3368,6 @@ msgstr "جارٍ استعادة الجلسة"
 msgid "Retry"
 msgstr "إعادة المحاولة"
 
-#: app/components/play/log/log-control.tsx:143
-msgid "Retry (Ctrl+R)"
-msgstr "إعادة المحاولة (Ctrl+R)"
-
 #: app/pages/home/home.tsx:165
 #: app/pages/home/home.tsx:749
 #: app/pages/tales/home.tsx:287
@@ -3555,10 +3547,6 @@ msgstr "تم نشر تحديث السيناريو"
 #: app/pages/scenarios/home.tsx:438
 msgid "Scenarios"
 msgstr "سيناريوهات"
-
-#: app/components/layout/settings/ai-setup/index.tsx:39
-msgid "Scenarios, story cards, summaries"
-msgstr "السيناريوهات، وبطاقات القصة، والملخصات"
 
 #: app/components/layout/settings/appearance-fields.tsx:31
 #: app/components/layout/settings/game.tsx:130
@@ -4519,10 +4507,6 @@ msgstr "غير مصنف"
 msgid "Undo"
 msgstr "تراجع"
 
-#: app/components/play/log/log-control.tsx:190
-msgid "Undo (Ctrl+Z)"
-msgstr "تراجع (Ctrl+Z)"
-
 #: app/components/tales/tale-conflict-dialog.tsx:76
 msgid "Unknown entries"
 msgstr "عدد المدخلات غير معروف"
@@ -4929,3 +4913,7 @@ msgstr "تعذّر جلب الأفكار."
 #: app/components/play/spark-ideas.tsx:166
 msgid "More ideas"
 msgstr "أفكار أخرى"
+
+#: app/components/layout/settings/ai-setup/index.tsx:39
+msgid "Story cards, summaries, ideas"
+msgstr "بطاقات القصة، والملخصات، والأفكار"

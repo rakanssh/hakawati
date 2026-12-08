@@ -3,6 +3,7 @@ import { SettingsIcon } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { useSettingsModalStore } from "@/store/useSettingsModalStore";
 import { useUpdateStore } from "@/store/useUpdateStore";
+import { isTextEntry } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -31,15 +32,8 @@ export function SettingsButton({
       if (event.key !== "Escape" || isOpen) return;
       if (event.defaultPrevented) return;
 
-      const target = event.target as HTMLElement;
-      const isEditableElement =
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable;
-
       const hasOpenDialog = document.querySelector('[role="dialog"]');
-
-      if (isEditableElement || hasOpenDialog) return;
+      if (isTextEntry(event.target) || hasOpenDialog) return;
 
       event.preventDefault();
       openSettings();

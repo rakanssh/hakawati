@@ -1,3 +1,4 @@
+import { NEW_SCENARIO_PATH } from "@/lib/routes";
 import { getActiveStorytellerPrompt } from "@/prompts";
 import { useScenarioDraftStore } from "@/store/useScenarioDraftStore";
 import { useTaleStore } from "@/store/useTaleStore";
@@ -33,7 +34,7 @@ export function describeRoute(pathname: string): {
   if (path === "/tales") return { page: "tales" };
   if (path === "/quickstart") return { page: "quickstart" };
   if (path === "/scenarios") return { page: "scenarios" };
-  if (path === "/scenarios/new") return { page: "new_scenario" };
+  if (path === NEW_SCENARIO_PATH) return { page: "new_scenario" };
   const catalog = /^\/scenarios\/catalog\/([^/]+)$/.exec(path);
   if (catalog) return { page: "catalog_scenario", scenarioId: catalog[1] };
   const editor = /^\/scenarios\/([^/]+)\/edit$/.exec(path);

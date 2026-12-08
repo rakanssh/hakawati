@@ -48,6 +48,7 @@ describe("parseSparkIdeas", () => {
       JSON.stringify({
         ideas: [
           { mode: "story", text: "The sea parts" },
+          { mode: "constructor", text: "Build a raft" },
           { mode: "act", text: "   " },
           { mode: "act", text: "Climb  the\nladder" },
           { mode: "say", text: "Hello" },

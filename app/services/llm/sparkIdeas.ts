@@ -9,7 +9,7 @@ import { stripOuterQuotes } from "./contextAssembly";
 import type { ChatRequest } from "./schema";
 import { lowestUtilityReasoningEffort } from "./utility-reasoning";
 
-export const SPARK_IDEA_COUNT = 3;
+const SPARK_IDEA_COUNT = 3;
 export const SPARK_REQUEST = `Suggest ${SPARK_IDEA_COUNT} next moves for the player character.`;
 // Reasoning models share this budget between thinking and the JSON output.
 const MAX_COMPLETION_TOKENS = 4000;
@@ -17,7 +17,7 @@ const MAX_PROMPT_TOKENS = 6000;
 const STYLE_SAMPLE_COUNT = 4;
 const STYLE_SAMPLE_MAX_CHARS = 400;
 
-export type SparkIdeaMode = LogEntryMode.DO | LogEntryMode.SAY;
+type SparkIdeaMode = LogEntryMode.DO | LogEntryMode.SAY;
 
 export interface SparkIdea {
   mode: SparkIdeaMode;
@@ -88,8 +88,9 @@ export function parseSparkIdeas(content: string): SparkIdea[] {
     JSON.parse(fenced ? fenced[1] : trimmed),
   );
   const ideas = parsed.ideas.flatMap((idea): SparkIdea[] => {
-    const mode = MODES[idea.mode.trim().toLowerCase()];
-    if (!mode) return [];
+    const key = idea.mode.trim().toLowerCase();
+    if (!Object.hasOwn(MODES, key)) return [];
+    const mode = MODES[key];
     const text =
       mode === LogEntryMode.SAY ? stripOuterQuotes(idea.text) : idea.text;
     const clean = text.replace(/\s+/g, " ").trim();

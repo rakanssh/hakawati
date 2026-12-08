@@ -103,6 +103,23 @@ describe("searching a tale", () => {
     ]);
   });
 
+  it("shows nothing when cancelled while the story loads", async () => {
+    const controller = new AbortController();
+    vi.mocked(ensureIndexLoaded).mockImplementation(async () => {
+      controller.abort();
+      return true;
+    });
+    vi.mocked(revealPassage).mockReturnValue(true);
+
+    await expect(
+      goToLogEntry(
+        { index: 41, entryId: "b" },
+        { highlight: "rain", signal: controller.signal },
+      ),
+    ).resolves.toBe(false);
+    expect(revealPassage).not.toHaveBeenCalled();
+  });
+
   it("gives up when the story could not be loaded", async () => {
     vi.mocked(ensureIndexLoaded).mockResolvedValue(false);
     await expect(goToLogEntry({ index: 3, entryId: "x" })).resolves.toBe(false);

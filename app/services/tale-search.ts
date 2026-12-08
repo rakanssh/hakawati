@@ -43,7 +43,7 @@ function nextFrame(): Promise<void> {
 
 export async function goToLogEntry(
   target: TaleSearchMatch,
-  options: { highlight?: string } = {},
+  options: { highlight?: string; signal?: AbortSignal } = {},
 ): Promise<boolean> {
   const taleId = useTaleStore.getState().id;
   if (!(await ensureIndexLoaded(target.index - ENTRIES_ABOVE_TARGET))) {
@@ -51,7 +51,7 @@ export async function goToLogEntry(
   }
   for (let frame = 0; frame < 30; frame += 1) {
     const { id, log, oldestLoadedIndex } = useTaleStore.getState();
-    if (id !== taleId) return false;
+    if (id !== taleId || options.signal?.aborted) return false;
     const position = log.findIndex((entry) => entry.id === target.entryId);
     const start =
       position >= 0 ? position : Math.max(0, target.index - oldestLoadedIndex);

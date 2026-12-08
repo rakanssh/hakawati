@@ -74,6 +74,8 @@ describe("TaleSearchBar", () => {
     });
   const openWithShortcut = () =>
     press("f", { code: "KeyF", ctrlKey: true, cancelable: true });
+  const jumpSignals = () =>
+    vi.mocked(goToLogEntry).mock.calls.map(([, options]) => options!.signal!);
 
   async function search(text: string) {
     await act(async () => {
@@ -111,12 +113,14 @@ describe("TaleSearchBar", () => {
     expect(status()).toBe("1/3");
     expect(goToLogEntry).toHaveBeenLastCalledWith(matches[0], {
       highlight: "albatross",
+      signal: expect.any(AbortSignal),
     });
 
     await press("Enter");
     expect(status()).toBe("2/3");
     expect(goToLogEntry).toHaveBeenLastCalledWith(matches[1], {
       highlight: "albatross",
+      signal: expect.any(AbortSignal),
     });
 
     await press("Enter", { shiftKey: true });
@@ -124,7 +128,14 @@ describe("TaleSearchBar", () => {
     expect(status()).toBe("3/3");
     expect(goToLogEntry).toHaveBeenLastCalledWith(matches[2], {
       highlight: "albatross",
+      signal: expect.any(AbortSignal),
     });
+    expect(jumpSignals().map((signal) => signal.aborted)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 
   it("waits for two characters and says when nothing matches", async () => {
@@ -149,5 +160,32 @@ describe("TaleSearchBar", () => {
     expect(input()).toBeNull();
     expect(useTaleSearchStore.getState().open).toBe(false);
     expect(clearPassageHighlight).toHaveBeenCalled();
+  });
+
+  it("neither jumps nor marks text after closing while a search is pending", async () => {
+    let finish!: (found: typeof matches) => void;
+    vi.mocked(searchTale).mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    await openWithShortcut();
+    await search("albatross");
+
+    await press("Escape");
+    await act(async () => finish(matches));
+
+    expect(input()).toBeNull();
+    expect(goToLogEntry).not.toHaveBeenCalled();
+  });
+
+  it("stops a jump still loading the story when the search closes", async () => {
+    vi.mocked(goToLogEntry).mockReturnValue(new Promise(() => {}));
+    await openWithShortcut();
+    await search("albatross");
+    expect(jumpSignals()).toHaveLength(1);
+    expect(jumpSignals()[0].aborted).toBe(false);
+
+    await press("Escape");
+
+    expect(jumpSignals()[0].aborted).toBe(true);
   });
 });

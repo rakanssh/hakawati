@@ -7,6 +7,7 @@ import {
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { isTextEntry } from "@/lib/keyboard";
 import { FezIcon } from "@/components/ui/fez-icon";
 import {
   Tooltip,
@@ -67,19 +68,13 @@ export function HakawatiButton({
   );
 }
 
-const TEXT_FIELD =
-  "textarea, select, [contenteditable=''], [contenteditable='true'], input:not([type=button],[type=checkbox],[type=file],[type=radio],[type=range],[type=submit])";
-
-const isTextField = (target: EventTarget | null) =>
-  target instanceof Element && target.matches(TEXT_FIELD);
-
 function useEditingText() {
   const [editing, setEditing] = useState(false);
   useEffect(() => {
     const focusIn = (event: FocusEvent) =>
-      setEditing(isTextField(event.target));
+      setEditing(isTextEntry(event.target));
     const focusOut = (event: FocusEvent) =>
-      setEditing(isTextField(event.relatedTarget));
+      setEditing(isTextEntry(event.relatedTarget));
     document.addEventListener("focusin", focusIn);
     document.addEventListener("focusout", focusOut);
     return () => {

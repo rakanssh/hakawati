@@ -164,8 +164,7 @@
   }
 }
 
-/* With Ideas beside Roll, the two drop their names first, then the closed tabs,
-   so the tab row stays on one line. */
+/* Ideas and Roll drop their names before the closed tabs do, so the row never wraps. */
 @container (max-width: 39rem) {
   [data-composer-tabs]:has([data-composer-spark]) .composer-side-label {
     display: none;

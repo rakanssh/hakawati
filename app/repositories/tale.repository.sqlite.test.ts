@@ -2231,17 +2231,9 @@ describe("Hakawati storage", () => {
     dbState.current = null;
   });
 
-  async function taleWithStory() {
+  async function taleWithTurns(turns: LogEntry[][]) {
     const { appendTurn } = await import("./tale.repository");
     const taleId = await createEmptyTale();
-    const turns = [
-      [
-        playerEntry("p1", "We meet Mara at the docks"),
-        gmEntry("g1", "Mara smiles"),
-      ],
-      [gmEntry("g2", "The docks burn")],
-      [playerEntry("p2", "Ask MARA about the docks")],
-    ];
     for (const [index, entries] of turns.entries()) {
       await appendTurn(
         taleId,
@@ -2252,6 +2244,27 @@ describe("Hakawati storage", () => {
     }
     return taleId;
   }
+
+  async function legacyTale(log: LogEntry[]) {
+    const taleId = await createEmptyTale();
+    const db = dbState.current!.raw;
+    db.prepare("DELETE FROM tale_states WHERE tale_id = ?").run(taleId);
+    db.prepare("UPDATE tales SET log = ? WHERE id = ?").run(
+      JSON.stringify(log),
+      taleId,
+    );
+    return taleId;
+  }
+
+  const taleWithStory = () =>
+    taleWithTurns([
+      [
+        playerEntry("p1", "We meet Mara at the docks"),
+        gmEntry("g1", "Mara smiles"),
+      ],
+      [gmEntry("g2", "The docks burn")],
+      [playerEntry("p2", "Ask MARA about the docks")],
+    ]);
 
   it("finds passages containing every word, newest first", async () => {
     const { searchLogEntries } = await import("./tale.repository");
@@ -2288,6 +2301,46 @@ describe("Hakawati storage", () => {
     expect(await searchLogText(taleId, "mara docks", 4, 10)).toEqual([]);
     expect(await searchLogText(taleId, "docks", 0, 10)).toEqual([]);
   });
+
+  it.each(["split", "legacy"])(
+    "ignores case beyond ASCII in %s storage",
+    async (format) => {
+      const { searchLogEntries, searchLogText } = await import(
+        "./tale.repository"
+      );
+      const log = [
+        playerEntry("p1", "Émile asks Иван about the docks"),
+        gmEntry("g1", "ÉMILE waves"),
+        gmEntry("g2", "иван nods at the DOCKS"),
+        gmEntry("g3", "Rain"),
+      ];
+      const taleId =
+        format === "split"
+          ? await taleWithTurns(log.map((entry) => [entry]))
+          : await legacyTale(log);
+      const ids = (found: Array<{ entry: LogEntry }>) =>
+        found.map(({ entry }) => entry.id);
+
+      expect(ids(await searchLogText(taleId, "émile", 4, 10))).toEqual([
+        "g1",
+        "p1",
+      ]);
+      expect(ids(await searchLogText(taleId, " ИВАН ", 4, 10))).toEqual([
+        "g2",
+        "p1",
+      ]);
+      expect(ids(await searchLogText(taleId, "иван", 4, 1))).toEqual(["g2"]);
+      expect(ids(await searchLogText(taleId, "иван", 2, 10))).toEqual(["p1"]);
+      expect(ids(await searchLogEntries(taleId, "ИВАН docks", 10))).toEqual([
+        "g2",
+        "p1",
+      ]);
+      expect(ids(await searchLogEntries(taleId, "waves émile", 10))).toEqual([
+        "g1",
+      ]);
+      expect(ids(await searchLogEntries(taleId, "émile", 1))).toEqual(["g1"]);
+    },
+  );
 
   it("finds passages' places in the story in one lookup", async () => {
     const { findLogEntries } = await import("./tale.repository");

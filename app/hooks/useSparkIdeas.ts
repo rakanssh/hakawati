@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RADIX_LAYER_SELECTOR } from "@/lib/keyboard";
 import { useTaleStore } from "@/store/useTaleStore";
 import { generateSparkIdeas, type SparkIdea } from "@/services/llm/sparkIdeas";
 
-export type SparkStatus = "idle" | "loading" | "ready" | "error";
+type SparkStatus = "idle" | "loading" | "ready" | "error";
 
 interface SparkState {
   moment: string | null;
@@ -22,7 +23,6 @@ const EMPTY: SparkState = {
   highlight: null,
 };
 
-/** Ideas belong to the story as it stands: the tale and its latest entry as written. */
 function useStoryMoment(): string {
   return useTaleStore((state) => {
     const last = state.log.at(-1);
@@ -58,22 +58,28 @@ export function useSparkIdeas(onPick: (idea: SparkIdea) => void) {
         seen: previous,
         open: true,
       });
-      generateSparkIdeas(previous, controller.signal).then(
-        (ideas) => {
-          if (controllerRef.current !== controller) return;
+      const settle = (update: (current: SparkState) => SparkState) => {
+        if (controllerRef.current === controller) {
           controllerRef.current = null;
-          setState((current) => ({
+          setState(update);
+        } else if (!controllerRef.current) {
+          // Cancelled because the story moved on; it may move back to this moment.
+          setState((current) =>
+            current.moment === moment && current.status === "loading"
+              ? { ...current, status: "idle", open: false }
+              : current,
+          );
+        }
+      };
+      generateSparkIdeas(previous, controller.signal).then(
+        (ideas) =>
+          settle((current) => ({
             ...current,
             status: "ready",
             ideas,
             seen: [...previous, ...ideas],
-          }));
-        },
-        () => {
-          if (controllerRef.current !== controller) return;
-          controllerRef.current = null;
-          setState((current) => ({ ...current, status: "error" }));
-        },
+          })),
+        () => settle((current) => ({ ...current, status: "error" })),
       );
     },
     [abort, moment],
@@ -106,14 +112,25 @@ export function useSparkIdeas(onPick: (idea: SparkIdea) => void) {
     [close, onPick],
   );
 
-  /** Arrow keys and Enter pick from the list while typing focus stays in the input. */
+  useEffect(() => {
+    if (!view.open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        document.querySelector(RADIX_LAYER_SELECTOR)
+      )
+        return;
+      event.preventDefault();
+      close();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [close, view.open]);
+
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent): boolean => {
       if (!view.open || event.nativeEvent.isComposing) return false;
-      if (event.key === "Escape") {
-        close();
-        return true;
-      }
       const count = view.ideas.length;
       if (view.status !== "ready" || !count) return false;
       const { highlight } = view;
@@ -135,7 +152,7 @@ export function useSparkIdeas(onPick: (idea: SparkIdea) => void) {
       }
       return false;
     },
-    [close, pick, view],
+    [pick, view],
   );
 
   return {
