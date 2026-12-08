@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiPreset, type LLMModel, ResponseMode } from "@/types";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { generateScenario } from "./scenarioGenerator";
 import {
   getRoleModels,
   sendRoleChat,
@@ -450,9 +449,13 @@ describe("role-aware LLM service", () => {
     };
     useSettingsStore.setState({ modelRoles });
 
-    await expect(generateScenario("make a desert mystery")).rejects.toThrow(
-      /utility API URL/,
-    );
+    await expect(
+      sendRoleChat("utility", {
+        model: utilityModel.id,
+        messages: [{ role: "user", content: "make a desert mystery" }],
+        responseMode: ResponseMode.FREE_FORM,
+      }),
+    ).rejects.toThrow(/utility API URL/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -51,6 +51,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { NEW_SCENARIO_PATH } from "@/hooks/useGenerateScenario";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { clearDeletedTale, useLoadTale } from "@/hooks/useGameSaves";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
@@ -443,20 +444,22 @@ const Reply = memo(function Reply({
 });
 
 function Suggestions({
-  isPlay,
+  pathname,
   onPick,
 }: {
-  isPlay: boolean;
+  pathname: string;
   onPick: (text: string) => void;
 }) {
   const { t } = useLingui();
-  const items = isPlay
+  const items = pathname.startsWith("/play")
     ? [
         t`Recap the story so far`,
         t`Who have I met so far?`,
         t`Add a twist to the plot`,
       ]
-    : [t`Catch me up on my latest tale`, t`What scenarios do I have?`];
+    : pathname === NEW_SCENARIO_PATH
+      ? [t`Surprise me with a scenario`, t`Help me shape my idea`]
+      : [t`Catch me up on my latest tale`, t`What scenarios do I have?`];
   return (
     <div className="flex w-full flex-col gap-1.5">
       {items.map((item) => (
@@ -647,7 +650,7 @@ export function HakawatiChat() {
               <FezIcon className="size-12 text-sidebar-foreground/20" />
             </div>
             {configured ? (
-              <Suggestions isPlay={isPlay} onPick={(text) => send(text)} />
+              <Suggestions pathname={pathname} onPick={(text) => send(text)} />
             ) : null}
           </div>
         ) : (

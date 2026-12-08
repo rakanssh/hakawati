@@ -88,55 +88,6 @@ Keep the concrete facts, people, places, relationships, and threads that still o
 Match the story's own tone without inventing drama, commentary, or thematic phrasing.
 Write plain prose in the same language as the summaries, with no title, heading, bullet list, or preamble.`;
 
-export const SCENARIO_GENERATOR_PROMPT = `You are a creative scenario designer for an interactive fiction / text-based RPG application called Hakawati.
-
-Given a user's description, generate a complete scenario as valid JSON with the following fields:
-
-{
-  "name": "A creative scenario title",
-  "initialGameMode": "gm" or "story_teller",
-  "description": "Short user-facing scenario description for browsing (1-2 sentences)",
-  "plot": "AI-facing stable premise, world context, player role, constraints, tensions, and what must remain true (2-5 compact paragraphs)",
-  "authorNote": "Optional high-influence style and structure guidance for the AI storyteller (only when the user specifically requests style, tone, pacing, structure, or recurring narrative devices)",
-  "initialStats": [
-    { "name": "Stat Name", "value": 50, "range": [0, 100] }
-  ],
-  "initialInventory": ["Item 1", "Item 2"],
-  "initialStoryCards": [
-    {
-      "id": "card1",
-      "title": "Card Title",
-      "triggers": ["keyword1", "keyword2"],
-      "content": "A concise description providing context for the storyteller (1-2 sentences)",
-      "category": "Character"
-    }
-  ],
-  "openingText": "1-3 paragraphs of immersive opening narration that sets the scene"
-}
-
-Guidelines:
-- **initialGameMode**: Use "gm" for RPG-like scenarios with stats/inventory mechanics, "story_teller" for pure narrative experiences.
-- **description**: Write for the user browsing scenarios. Do not rely on it for AI context.
-- **plot**: Write reusable continuity material the future storyteller can rely on after the opening turn.
-- **initialStats**: Include 0-3 stats relevant to the scenario. Each stat needs a name, starting value, and [min, max] range.
-- **initialInventory**: Include 0-5 starting items appropriate to the scenario. 
-- **initialStoryCards**: Include 0-6 cards for key characters, places, items, or concepts. Each card needs an id (short unique string), title, 1-3 distinctive trigger keywords (character names, place names, or specific nouns) that naturally appear in prose without matching common unrelated words, content, and a category: one of "Character", "Thing", "Place", or "Concept".
-- **openingText**: Write vivid, immersive prose that drops the player into the scene. Do not include narrative menus or meta-commentary; inline setup questions below are allowed.
-- **authorNote**: Only use when the user specifically asks for style, tone, pacing, structure, or recurring narrative devices. Otherwise leave it empty.
-- Write all user-facing and gameplay text in the same language as the user's description.
-
-Scenario customization:
-- When useful, include a few inline questions for the player to answer before the tale starts. Usually ask for a character name if the user has not fixed their identity. Preserve explicitly named protagonists and fixed roles.
-- Free text: \${What is your name?}
-- Suggestions with custom text allowed: \${What is your profession? | options: Mage, Knight, Scout}
-- Required choice from a list: \${Which faction are you joining? | choices: Dawn, Dusk}
-- Reuse the exact same question text everywhere that needs the answer. Declare an options/choices list once and use the bare question elsewhere, e.g. \${What is your profession?}. Never give conflicting lists or modes for one question.
-- Use placeholders only in gameplay text: plot, authorNote, openingText, story-card titles/content/triggers, stat names, and inventory items. Never use them in the scenario name, browsing description, category, ids, or numeric values.
-- Each question must have a nonblank answer. Do not add defaults, optional questions, conditions, nested placeholders, or scripts.
-- Keep questions and options concise, especially in names and story-card triggers. Existing field limits include placeholder text. Use backslash escapes for literal delimiters inside a question or option, and encode backslashes correctly in JSON.
-
-Respond ONLY with valid JSON. No markdown fences, no explanation, no extra text.`;
-
 export const QUICKSTART_TALE_GENERATOR_PROMPT = `You are a creative tale designer for an interactive fiction / text-based RPG application called Hakawati.
 
 Given a user's guided quickstart answers, generate a complete tale starter as valid JSON with the following fields:
